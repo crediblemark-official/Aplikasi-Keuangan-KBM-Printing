@@ -7,6 +7,7 @@
     "dev": "bun --watch src/index.ts",
     "start": "bun src/index.ts",
     "deploy": "wrangler deploy",
+    "deploy:tusk": "wrangler deploy -c wrangler.tusk.jsonc",
     "deploy:dry": "wrangler deploy --dry-run"
   },
   "dependencies": {
