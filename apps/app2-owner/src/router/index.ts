@@ -1,5 +1,6 @@
 import { createRouter, createWebHistory, createWebHashHistory } from 'vue-router'
 import type { RouteRecordRaw } from 'vue-router'
+import { attachRouterLoading } from '@shared/utils/loadingState'
 
 const routes: RouteRecordRaw[] = [
   { path: '/', redirect: '/dashboard' },
@@ -42,5 +43,7 @@ router.beforeEach(() => {
     document.activeElement.blur()
   }
 })
+
+attachRouterLoading(router)
 
 export default router

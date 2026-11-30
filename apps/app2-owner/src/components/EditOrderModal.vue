@@ -153,7 +153,7 @@ import { ref, computed, watch } from 'vue'
 import BaseModal from '@shared/components/BaseModal.vue'
 import CurrencyInput from '@shared/components/CurrencyInput.vue'
 import { api } from '@shared/api/gasClient'
-import { formatRupiah } from '@shared/utils/formatters'
+import { formatRupiah, isOrderPaymentRow } from '@shared/utils/formatters'
 import type { Order, KasMasuk } from '@shared/types'
 
 const props = defineProps<{
@@ -182,14 +182,14 @@ const form = ref({
   catatan: '',
 })
 
-// Hitung total kas masuk terverifikasi untuk order ini
+// Hitung total kas masuk aktif untuk order ini (non-BATAL, non-DEPOSIT)
 const totalMasukVerified = computed(() => {
   if (!props.order?.id_order) return 0
   return props.kasMasukList
     .filter(
       (k) =>
         k.id_order === props.order?.id_order &&
-        (k as any).status_verifikasi !== 'BATAL'
+        isOrderPaymentRow(k)
     )
     .reduce((sum, k) => sum + (Number(k.nominal) || 0), 0)
 })

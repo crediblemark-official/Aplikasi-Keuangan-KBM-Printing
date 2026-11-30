@@ -44,7 +44,11 @@ export async function handleOllamaChat(body: any, env?: any) {
   const apiKey =
     (env as any)?.OLLAMA_API_KEY ||
     process.env.OLLAMA_API_KEY ||
-    '361654291a15448aab20c16d74894024.mrX4sBHI54Fu6uFMHgtmsszk'
+    ''
+
+  if (!apiKey) {
+    return { success: false, error: 'OLLAMA_API_KEY belum dikonfigurasi pada environment server' }
+  }
 
   const selectedModel =
     !model || model === 'auto' || model.startsWith('@cf/') ? OLLAMA_DEFAULT_MODEL : model

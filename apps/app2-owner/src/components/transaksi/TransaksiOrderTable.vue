@@ -178,15 +178,14 @@
           <td class="text-center align-top py-3 text-xs bg-amber-50/40 group-hover/row:bg-amber-100/70 transition-colors">
             <template v-for="tx in row.dpPayments" :key="tx.id">
               <div class="flex items-center justify-center gap-1">
-                <a
+                <button
                   v-if="tx.fileId"
-                  :href="`https://drive.google.com/file/d/${tx.fileId}/view`"
-                  target="_blank"
-                  rel="noopener"
+                  type="button"
+                  @click.stop="openProofFile(tx.fileId)"
                   class="text-blue-600 hover:text-blue-800 font-bold underline cursor-pointer"
                 >
                   Resi
-                </a>
+                </button>
                 <button
                   v-if="tx.status_verifikasi === 'PENDING'"
                   @click.stop="$emit('verify-tx', tx)"
@@ -256,15 +255,14 @@
           <td class="text-center align-top py-3 text-xs bg-emerald-50/40 group-hover/row:bg-emerald-100/70 transition-colors">
             <template v-for="tx in row.pelunasanPayments" :key="tx.id">
               <div class="flex items-center justify-center gap-1">
-                <a
+                <button
                   v-if="tx.fileId"
-                  :href="`https://drive.google.com/file/d/${tx.fileId}/view`"
-                  target="_blank"
-                  rel="noopener"
+                  type="button"
+                  @click.stop="openProofFile(tx.fileId)"
                   class="text-blue-600 hover:text-blue-800 font-bold underline cursor-pointer"
                 >
                   Resi
-                </a>
+                </button>
                 <button
                   v-if="tx.status_verifikasi === 'PENDING'"
                   @click.stop="$emit('verify-tx', tx)"
@@ -437,6 +435,7 @@ import {
   formatMetode,
   formatKertasOrder,
   getVerificationStatus,
+  openProofFile,
 } from '@shared/utils/formatters'
 import type { Order, PiutangRow } from '@shared/types'
 import type { EnrichedPiutangRow, OrderTxRow } from '../../composables/useTransaksiFilter'

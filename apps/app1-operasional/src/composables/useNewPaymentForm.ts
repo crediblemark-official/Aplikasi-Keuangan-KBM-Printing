@@ -4,7 +4,7 @@ import { useOrderStore } from '../stores/orders'
 import { useAuthStore } from '../stores/auth'
 import { useSyncStore } from '@shared/stores/syncStore'
 import { api } from '@shared/api/gasClient'
-import { formatRupiah, getTodayISO } from '@shared/utils/formatters'
+import { formatRupiah, getTodayISO, isOrderPaymentRow } from '@shared/utils/formatters'
 import type { JenisPembayaran, MetodeBayar, KasMasuk } from '@shared/types'
 
 export interface JenisOption {
@@ -92,7 +92,7 @@ export function useNewPaymentForm(targetOrderId: import('vue').Ref<string>) {
 
   const totalTerbayar = computed(() =>
     kasMasukList.value
-      .filter((k) => (k.status_verifikasi as any) !== 'BATAL')
+      .filter((k) => isOrderPaymentRow(k))
       .reduce((s, k) => s + k.nominal, 0)
   )
 
@@ -102,13 +102,13 @@ export function useNewPaymentForm(targetOrderId: import('vue').Ref<string>) {
 
   const existingPelunasanPayments = computed(() =>
     kasMasukList.value.filter(
-      (k) => k.jenis_pembayaran === 'PELUNASAN' && (k.status_verifikasi as any) !== 'BATAL'
+      (k) => k.jenis_pembayaran === 'PELUNASAN' && isOrderPaymentRow(k)
     )
   )
 
   const existingDpPayments = computed(() =>
     kasMasukList.value.filter(
-      (k) => k.jenis_pembayaran === 'DP' && (k.status_verifikasi as any) !== 'BATAL'
+      (k) => k.jenis_pembayaran === 'DP' && isOrderPaymentRow(k)
     )
   )
 
@@ -319,7 +319,7 @@ export function useNewPaymentForm(targetOrderId: import('vue').Ref<string>) {
         foto_base64: photoBase64.value || undefined,
         foto_filename: photoFilename.value || undefined,
       }
-      const res = await api.createKasMasuk(payload)
+      const res = await api.createKasMasuk(payload, { skipOfflineLog: true })
 
       if (res.success) {
         if (res.data?.id_kas_masuk) {

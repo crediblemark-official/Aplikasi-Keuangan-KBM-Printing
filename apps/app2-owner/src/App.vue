@@ -1,5 +1,6 @@
 <template>
   <div id="owner-app" class="h-full w-full overflow-hidden bg-white text-slate-900 flex flex-col">
+    <TopProgressBar />
     <router-view />
 
     <!-- Proteksi Kunci Layar Bawaan Android -->
@@ -17,6 +18,7 @@
 import { watch, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import DeviceLockOverlay from '@shared/components/DeviceLockOverlay.vue'
+import TopProgressBar from '@shared/components/TopProgressBar.vue'
 import { screenWakeLock } from '@shared/utils/wakeLock'
 import { setupAndroidBackButton } from '@shared/utils/backButton'
 import { useAuthStore } from './stores/auth'

@@ -11,10 +11,7 @@
 
     <ion-content :fullscreen="true">
       <!-- Loading Order State -->
-      <div v-if="isLoading && !selectedOrder" class="flex flex-col items-center justify-center py-20 gap-3">
-        <ion-spinner name="crescent" class="w-8 h-8 text-red-600"></ion-spinner>
-        <p class="text-xs text-slate-400 font-medium">Memuat data order & sisa tagihan...</p>
-      </div>
+      <DetailSkeleton v-if="isLoading && !selectedOrder" label="Memuat data order & sisa tagihan..." />
 
       <!-- State: No Order ID provided (Standalone /payment/new access) -->
       <div v-else-if="!targetOrderId" class="max-w-lg mx-auto py-16 px-4 text-center">
@@ -142,6 +139,7 @@ import {
   IonPage, IonHeader, IonContent, IonSpinner, IonToast, useIonRouter, onIonViewWillEnter,
 } from '@ionic/vue'
 import PageHeader from '@shared/components/PageHeader.vue'
+import DetailSkeleton from '@shared/components/DetailSkeleton.vue'
 import PaymentOrderSummary from '../components/payment/PaymentOrderSummary.vue'
 import PaymentFormSteps from '../components/payment/PaymentFormSteps.vue'
 import { useNewPaymentForm } from '../composables/useNewPaymentForm'

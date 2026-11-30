@@ -305,21 +305,27 @@ function handlePhotoChange(uploadData: { base64: string; filename: string } | nu
   }
 }
 
-// 1. Submit Kas Keluar (Refund)
+// 1. Submit Kas Keluar (Refund) secara atomik via transaksi backend
 async function handleRefundSubmit() {
   if (refundForm.value.nominal <= 0) {
     emit('toast', 'Nominal refund harus lebih dari 0', 'error')
     return
   }
+  if (!props.order?.id_order) {
+    emit('toast', 'ID Order tidak valid untuk proses refund', 'error')
+    return
+  }
 
   isSubmitting.value = true
   try {
-    const res = await api.createKasKeluar({
+    const res = await api.processOrderRefund({
+      mode: 'REFUND',
+      id_order: props.order.id_order,
+      nama_penerbit: props.order.nama_penerbit,
       tanggal: refundForm.value.tanggal,
-      kategori: 'REFUND',
-      rincian: refundForm.value.rincian.trim(),
       nominal: refundForm.value.nominal,
       sumber_kas: refundForm.value.sumber_kas,
+      rincian: refundForm.value.rincian.trim(),
       diinput_oleh: props.currentUser || 'OWNER',
       foto_base64: photoBase64.value || undefined,
       foto_filename: photoFilename.value || undefined,
@@ -328,36 +334,6 @@ async function handleRefundSubmit() {
     if (!res.success) {
       emit('toast', res.error || 'Gagal mencatat kas keluar refund', 'error')
       return
-    }
-
-    if (isOrderBatal.value) {
-      // 2a. Order Batal: batalkan semua kas masuk
-      if (props.payments && props.payments.length > 0) {
-        for (const payment of props.payments) {
-          if ((payment as any).status_verifikasi !== 'BATAL') {
-            await api.deleteKasMasuk(payment.id_kas_masuk)
-            ;(payment as any).status_verifikasi = 'BATAL'
-          }
-        }
-      }
-    } else {
-      // 2b. Order Aktif Lebih Bayar: kurangi pembayaran kas masuk sebesar refund
-      let remainingToDeduct = refundForm.value.nominal
-      for (const payment of (props.payments || [])) {
-        if (remainingToDeduct <= 0) break
-        if ((payment as any).status_verifikasi !== 'BATAL' && payment.nominal > 0) {
-          const deduct = Math.min(payment.nominal, remainingToDeduct)
-          const newNominal = payment.nominal - deduct
-          const oldNominal = payment.nominal
-          await api.updateKasMasuk({
-            id_kas_masuk: payment.id_kas_masuk,
-            nominal: newNominal,
-            keterangan: `${payment.keterangan || ''} | [Disesuaikan dari ${formatRupiah(oldNominal)}, direfund ${formatRupiah(deduct)}]`.trim(),
-          })
-          ;(payment as any).nominal = newNominal
-          remainingToDeduct -= deduct
-        }
-      }
     }
 
     emit('update:modelValue', false)
@@ -370,81 +346,44 @@ async function handleRefundSubmit() {
   }
 }
 
-// 2. Convert to Publisher Deposit
+// 2. Convert to Publisher Deposit secara atomik via transaksi backend
 async function handleConvertDeposit() {
-  if (!props.payments || props.payments.length === 0) {
-    emit('toast', 'Tidak ditemukan data transaksi pembayaran untuk dialihkan', 'error')
+  const validOrderPayments = (props.payments || []).filter(
+    (p) => (p as any).status_verifikasi !== 'BATAL' && p.jenis_pembayaran !== 'DEPOSIT'
+  )
+  if (validOrderPayments.length === 0) {
+    emit('toast', 'Tidak ditemukan data transaksi pembayaran aktif untuk dialihkan', 'error')
+    return
+  }
+
+  const targetOrderId = props.order?.id_order || validOrderPayments[0]?.id_order
+  if (!targetOrderId) {
+    emit('toast', 'ID Order tidak valid untuk konversi deposit', 'error')
     return
   }
 
   isSubmitting.value = true
   try {
-    const publisherName = (props.order?.nama_penerbit || props.payments[0]?.nama_penerbit || '').trim()
-    const targetOrderId = props.order?.id_order || props.payments[0]?.id_order || null
+    const publisherName = (props.order?.nama_penerbit || validOrderPayments[0]?.nama_penerbit || '').trim()
+    const nominalToConvert = maxRefundable.value
+    const res = await api.processOrderRefund({
+      mode: 'DEPOSIT',
+      id_order: targetOrderId,
+      nama_penerbit: publisherName,
+      tanggal: getTodayISO(),
+      nominal: nominalToConvert,
+      sumber_kas: validOrderPayments[0]?.metode || 'BANK',
+      diinput_oleh: props.currentUser || 'OWNER',
+    })
 
-    if (isOrderBatal.value) {
-      // Alihkan semua transaksi pembayaran kas masuk order ini menjadi jenis DEPOSIT
-      for (const payment of props.payments) {
-        if ((payment as any).status_verifikasi !== 'BATAL') {
-          const orderIdToKeep = payment.id_order || targetOrderId
-          const res = await api.updateKasMasuk({
-            id_kas_masuk: payment.id_kas_masuk,
-            id_order: orderIdToKeep,
-            nama_penerbit: publisherName,
-            jenis_pembayaran: 'DEPOSIT',
-            status_verifikasi: 'VERIFIED',
-            keterangan: `Saldo deposit dialihkan dari pembatalan order ${targetOrderId || ''}. ${payment.keterangan || ''}`.trim(),
-          })
-
-          if (!res.success) {
-            throw new Error(res.error || `Gagal mengalihkan ${payment.id_kas_masuk} ke deposit`)
-          }
-
-          ;(payment as any).id_order = orderIdToKeep
-          ;(payment as any).jenis_pembayaran = 'DEPOSIT'
-          ;(payment as any).status_verifikasi = 'VERIFIED'
-          ;(payment as any).nama_penerbit = publisherName
-        }
-      }
-    } else {
-      // Kelebihan bayar: kurangi kas masuk order dan buat deposit baru
-      const depositNominal = maxRefundable.value
-      let remainingToDeduct = depositNominal
-      for (const payment of props.payments) {
-        if (remainingToDeduct <= 0) break
-        if ((payment as any).status_verifikasi !== 'BATAL' && payment.nominal > 0) {
-          const deduct = Math.min(payment.nominal, remainingToDeduct)
-          const newNominal = payment.nominal - deduct
-          const oldNominal = payment.nominal
-          await api.updateKasMasuk({
-            id_kas_masuk: payment.id_kas_masuk,
-            nominal: newNominal,
-            keterangan: `${payment.keterangan || ''} | [Disesuaikan dari ${formatRupiah(oldNominal)}, dialihkan ke deposit ${formatRupiah(deduct)}]`.trim(),
-          })
-          ;(payment as any).nominal = newNominal
-          remainingToDeduct -= deduct
-        }
-      }
-
-      const createRes = await api.createKasMasuk({
-        tanggal: getTodayISO(),
-        nama_penerbit: publisherName,
-        id_order: targetOrderId,
-        nominal: depositNominal,
-        metode: (props.payments[0]?.metode as any) || 'BANK',
-        diinput_oleh: props.currentUser || 'OWNER',
-        jenis_pembayaran: 'DEPOSIT',
-        status_verifikasi: 'VERIFIED',
-        keterangan: `Saldo deposit dari kelebihan bayar order ${targetOrderId || ''}`.trim(),
-      })
-      if (!createRes.success) {
-        throw new Error(createRes.error || 'Gagal membuat deposit')
-      }
+    if (!res.success) {
+      emit('toast', res.error || 'Gagal mengalihkan dana ke saldo deposit', 'error')
+      return
     }
 
     emit('update:modelValue', false)
-    emit('toast', `Dana sebesar ${formatRupiah(maxRefundable.value)} berhasil dialihkan ke Saldo Deposit Penerbit ${publisherName || props.order?.nama_penerbit}.`, 'success')
-    emit('success', `Dialihkan ke deposit ${formatRupiah(maxRefundable.value)}`)
+    emit('toast', `Dana sebesar ${formatRupiah(nominalToConvert)} berhasil dialihkan ke Saldo Deposit Penerbit ${publisherName || props.order?.nama_penerbit}.`, 'success')
+    emit('success', `Dialihkan ke deposit ${formatRupiah(nominalToConvert)}`)
   } catch (err: any) {
     emit('toast', err?.message || 'Terjadi kesalahan saat mengalihkan deposit', 'error')
   } finally {

@@ -59,7 +59,7 @@ export function useTransaksiFilter(
           metode: k.metode,
           nominal: k.nominal,
           status_verifikasi: k.status_verifikasi,
-          fileId: k.file_id_bukti,
+          fileId: k.file_id_bukti || k.link_bukti,
           keterangan: k.keterangan,
         }
       })
@@ -132,7 +132,7 @@ export function useTransaksiFilter(
         jenis_pembayaran: k.jenis_pembayaran,
         status_verifikasi: k.status_verifikasi,
         keterangan: k.keterangan,
-        fileId: k.file_id_bukti,
+        fileId: k.file_id_bukti || k.link_bukti,
       }))
       .sort((a, b) => b.tanggal.localeCompare(a.tanggal))
   })

@@ -226,7 +226,7 @@ export function useBukuKasData(
           keterangan: formatKmKeterangan(k),
           sumber_kas: k.metode,
           nominal: k.nominal,
-          fileId: k.file_id_bukti,
+          fileId: k.file_id_bukti || k.link_bukti,
           raw: k,
         })
       })
@@ -240,7 +240,7 @@ export function useBukuKasData(
         keterangan: k.rincian,
         sumber_kas: k.sumber_kas,
         nominal: k.nominal,
-        fileId: k.file_id_nota,
+        fileId: k.file_id_nota || k.link_nota,
         raw: k,
       })
     })

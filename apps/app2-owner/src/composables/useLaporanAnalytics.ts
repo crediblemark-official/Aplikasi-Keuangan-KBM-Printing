@@ -4,6 +4,7 @@ import {
   formatKategori,
   formatMetode,
   isDateInFilterRange,
+  isRealCashInflow,
 } from '@shared/utils/formatters'
 import type { KasMasuk, KasKeluar, DateFilterValue } from '@shared/types'
 
@@ -43,7 +44,7 @@ export function useLaporanAnalytics(
 
   const totalMasuk = computed(() =>
     filteredKasMasukByPeriode.value
-      .filter((k) => k.status_verifikasi === 'VERIFIED')
+      .filter((k) => isRealCashInflow(k))
       .reduce((s, k) => s + k.nominal, 0)
   )
 
@@ -153,7 +154,7 @@ export function useLaporanAnalytics(
       QRIS: 0,
     }
     filteredKasMasukByPeriode.value
-      .filter((k) => k.status_verifikasi === 'VERIFIED')
+      .filter((k) => isRealCashInflow(k))
       .forEach((k) => {
         const key = (k.metode || '').toUpperCase().includes('BANK') ? 'BANK' : k.metode
         if (totals[key] !== undefined) {
@@ -177,7 +178,7 @@ export function useLaporanAnalytics(
     let dp = 0
     let pelunasan = 0
     filteredKasMasukByPeriode.value
-      .filter((k) => k.status_verifikasi === 'VERIFIED')
+      .filter((k) => isRealCashInflow(k))
       .forEach((k) => {
         if (k.jenis_pembayaran === 'DP') dp += k.nominal
         else if (k.jenis_pembayaran === 'PELUNASAN') pelunasan += k.nominal

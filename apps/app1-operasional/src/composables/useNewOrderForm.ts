@@ -342,9 +342,8 @@ export function useNewOrderForm() {
   )
 
   function recalculatePriceAuto() {
-    if (!isCustomPrice.value || form.value.total_harga === 0) {
+    if (!isCustomPrice.value) {
       form.value.total_harga = priceBreakdown.value.total_harga
-      isCustomPrice.value = false
     }
   }
 
@@ -372,6 +371,8 @@ export function useNewOrderForm() {
     if (!form.value.is_kertas_sama) {
       form.value.kertas_bw = form.value.kertas
       if (!form.value.kertas_fc) form.value.kertas_fc = 'HVS_80'
+    } else {
+      form.value.kertas = form.value.kertas_bw || form.value.kertas
     }
     recalculatePriceAuto()
   }

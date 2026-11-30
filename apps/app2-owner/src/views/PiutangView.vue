@@ -343,6 +343,7 @@ import {
   formatTanggal,
   formatMetode,
   getVerificationStatus,
+  isOrderPaymentRow,
 } from '@shared/utils/formatters'
 import type { Order, KasMasuk, PiutangRow } from '@shared/types'
 
@@ -588,7 +589,7 @@ const summaryMetrics = computed(() => {
 const rows = computed<PiutangRow[]>(() => {
   return rawOrdersList.value.map((order) => {
     const payments = rawKasMasukList.value.filter(
-      (k) => k.id_order === order.id_order && (k as any).status_verifikasi !== 'BATAL',
+      (k) => k.id_order === order.id_order && isOrderPaymentRow(k),
     )
     const total_masuk = payments.reduce((s, k) => s + k.nominal, 0)
     const total_masuk_verified = payments

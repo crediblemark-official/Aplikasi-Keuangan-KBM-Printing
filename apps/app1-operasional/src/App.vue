@@ -1,5 +1,6 @@
 <template>
   <ion-app>
+    <TopProgressBar />
     <div class="flex w-full h-full min-h-screen bg-white">
       <DesktopSidebar
         v-if="showSidebar"
@@ -64,6 +65,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { IonApp, IonRouterOutlet, useIonRouter } from '@ionic/vue'
 import DesktopSidebar from '@shared/components/DesktopSidebar.vue'
 import type { SidebarNavItem } from '@shared/components/DesktopSidebar.vue'
+import TopProgressBar from '@shared/components/TopProgressBar.vue'
 import DeviceLockOverlay from '@shared/components/DeviceLockOverlay.vue'
 import { screenWakeLock } from '@shared/utils/wakeLock'
 import { setupAndroidBackButton } from '@shared/utils/backButton'

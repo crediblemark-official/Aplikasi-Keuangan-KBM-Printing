@@ -147,7 +147,7 @@ import MetricStrip from '@shared/components/MetricStrip.vue'
 import type { MetricItem } from '@shared/components/MetricStrip.vue'
 import { useFinanceStore } from '../stores/finance'
 import { storeToRefs } from 'pinia'
-import { formatRupiah, getCurrentPeriode } from '@shared/utils/formatters'
+import { formatRupiah, getCurrentPeriode, isRealCashInflow, isOrderPaymentRow } from '@shared/utils/formatters'
 import { Chart, registerables } from 'chart.js'
 
 Chart.register(...registerables)
@@ -177,12 +177,12 @@ const donutCanvas = ref<HTMLCanvasElement>()
 let chartInstance: Chart | null = null
 let donutInstance: Chart | null = null
 
-// Kas masuk terverifikasi
+// Kas masuk riil terverifikasi (mengecualikan pemakaian SALDO_DEPOSIT agar tidak double counting)
 const kasMasukBulanIni = computed(() => {
   return kasMasukList.value
     .filter((k) => {
       const matchPeriode = isAllPeriode.value || k.tanggal?.startsWith(selectedPeriode.value)
-      return matchPeriode && k.status_verifikasi === 'VERIFIED'
+      return matchPeriode && isRealCashInflow(k)
     })
     .reduce((s, k) => s + (Number(k.nominal) || 0), 0)
 })
@@ -197,22 +197,28 @@ const kasKeluarBulanIni = computed(() => {
 // Estimasi laba
 const estimasiLaba = computed(() => kasMasukBulanIni.value - kasKeluarBulanIni.value)
 
-// Total piutang (Order dengan status PROSES yang belum lunas)
+// Total piutang selaras dengan PiutangView & TransaksiView (order aktif non-BATAL dikurangi pembayaran non-DEPOSIT non-BATAL)
 const totalPiutang = computed(() => {
-  const verifiedMap = new Map<string, number>()
+  const paidMap = new Map<string, number>()
   kasMasukList.value
-    .filter((k) => k.status_verifikasi === 'VERIFIED')
+    .filter((k) => isOrderPaymentRow(k))
     .forEach((k) => {
       if (!k.id_order) return
-      verifiedMap.set(k.id_order, (verifiedMap.get(k.id_order) || 0) + (Number(k.nominal) || 0))
+      paidMap.set(k.id_order, (paidMap.get(k.id_order) || 0) + (Number(k.nominal) || 0))
     })
 
   return ordersList.value
     .filter((o) => o.status_order !== 'BATAL')
     .reduce((s, o) => {
-      const paid = verifiedMap.get(o.id_order) || 0
+      const paid = paidMap.get(o.id_order) || 0
       return s + Math.max(0, (Number(o.total_harga) || 0) - paid)
     }, 0)
+})
+
+const totalPendingOrderPayments = computed(() => {
+  return kasMasukList.value
+    .filter((k) => isOrderPaymentRow(k) && String(k.status_verifikasi).toUpperCase() === 'PENDING')
+    .reduce((s, k) => s + (Number(k.nominal) || 0), 0)
 })
 
 const summaryMetrics = computed<MetricItem[]>(() => [
@@ -245,7 +251,9 @@ const summaryMetrics = computed<MetricItem[]>(() => [
     label: 'Total Piutang',
     value: formatRupiah(totalPiutang.value),
     valueClass: 'text-amber-600',
-    sub: 'Belum tertagih',
+    sub: totalPendingOrderPayments.value > 0
+      ? `Menunggu verif: ${formatRupiah(totalPendingOrderPayments.value)}`
+      : 'Belum tertagih',
     subClass: 'text-amber-700',
     subDot: 'bg-amber-500',
     minWidth: 'min-w-[150px]',
@@ -258,7 +266,7 @@ const saldoPerSumber = computed(() => {
   let qris = 0
 
   kasMasukList.value
-    .filter((k) => k.status_verifikasi === 'VERIFIED')
+    .filter((k) => isRealCashInflow(k))
     .forEach((k) => {
       const m = (k.metode || '').toUpperCase()
       const nom = Number(k.nominal) || 0
@@ -266,6 +274,14 @@ const saldoPerSumber = computed(() => {
       else if (m.includes('QRIS')) qris += nom
       else bank += nom
     })
+
+  kasKeluarList.value.forEach((k) => {
+    const s = (k.sumber_kas || '').toUpperCase()
+    const nom = Number(k.nominal) || 0
+    if (s.includes('TUNAI')) tunai -= nom
+    else if (s.includes('QRIS')) qris -= nom
+    else bank -= nom
+  })
 
   return { tunai, bank, qris }
 })
@@ -297,7 +313,7 @@ const chartData = computed(() => {
   const kkMap = new Map<string, number>()
 
   kasMasukList.value
-    .filter((k) => k.status_verifikasi === 'VERIFIED')
+    .filter((k) => isRealCashInflow(k))
     .forEach((k) => {
       const ym = String(k.tanggal || '').substring(0, 7)
       kmMap.set(ym, (kmMap.get(ym) || 0) + (Number(k.nominal) || 0))

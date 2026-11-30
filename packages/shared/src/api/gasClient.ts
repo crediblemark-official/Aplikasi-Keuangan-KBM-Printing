@@ -1,5 +1,6 @@
 import type { ApiResponse } from '../types'
 import { useSyncStore } from '../stores/syncStore'
+import { beginNetworkRequest, endNetworkRequest } from '../utils/loadingState'
 
 let suppressSyncLog = false
 
@@ -101,6 +102,9 @@ export async function gasGet<T = unknown>(
     }
   })
 
+  const track = action !== 'ping'
+  if (track) beginNetworkRequest()
+
   try {
     const res = await fetchWithTimeout(
       url.toString(),
@@ -134,6 +138,8 @@ export async function gasGet<T = unknown>(
       error: isOffline ? 'Koneksi internet terputus (Offline)' : (err instanceof Error ? err.message : 'Terjadi kesalahan jaringan'),
       isOffline,
     }
+  } finally {
+    if (track) endNetworkRequest()
   }
 }
 
@@ -151,6 +157,9 @@ export async function gasPost<T = unknown>(
       isOffline: true,
     }
   }
+
+  const track = action !== 'ping'
+  if (track) beginNetworkRequest()
 
   try {
     const res = await fetchWithTimeout(
@@ -191,6 +200,8 @@ export async function gasPost<T = unknown>(
       error: isOffline ? 'Koneksi internet terputus (Offline)' : (err instanceof Error ? err.message : 'Terjadi kesalahan jaringan'),
       isOffline,
     }
+  } finally {
+    if (track) endNetworkRequest()
   }
 }
 
@@ -218,18 +229,24 @@ export const api = {
   // Orders
   getOrders: (params?: { id_order?: string; status?: string; search?: string; nocache?: boolean | string }) =>
     gasGet<import('../types').Order[]>('getOrders', params ?? {}),
-  createOrder: async (order: Omit<import('../types').Order, 'id_order' | 'status_order'> & { id_order?: string; tanggal?: string }) => {
+  createOrder: async (
+    order: Omit<import('../types').Order, 'id_order' | 'status_order'> & { id_order?: string; tanggal?: string },
+    options?: { skipOfflineLog?: boolean },
+  ) => {
     const res = await gasPost<{ id_order: string; nomor_invoice: string }>('createOrder', { order })
-    tryLogSync({
-      entity_type: 'ORDER',
-      title: `Order: ${order.nama_penerbit} — ${order.judul_penulis}`,
-      subtitle: `Oplah ${order.jml_pcs} pcs • ${order.ukuran}`,
-      nominal: order.total_harga,
-      status: res.success ? 'SYNCED' : 'FAILED',
-      action: 'createOrder',
-      payload: { order },
-      error_message: res.error,
-    })
+    const isOfflineErr = !res.success && Boolean(res.isOffline || (typeof navigator !== 'undefined' && !navigator.onLine))
+    if (!(options?.skipOfflineLog && isOfflineErr)) {
+      tryLogSync({
+        entity_type: 'ORDER',
+        title: `Order: ${order.nama_penerbit} — ${order.judul_penulis}`,
+        subtitle: `Oplah ${order.jml_pcs} pcs • ${order.ukuran}`,
+        nominal: order.total_harga,
+        status: res.success ? 'SYNCED' : 'FAILED',
+        action: 'createOrder',
+        payload: { order },
+        error_message: res.error,
+      })
+    }
     return res
   },
   updateOrderStatus: async (id_order: string, status: string, actor?: string) => {
@@ -280,34 +297,40 @@ export const api = {
   // Kas Masuk
   getKasMasuk: (params?: { status?: string; id_order?: string; nocache?: boolean | string }) =>
     gasGet<import('../types').KasMasuk[]>('getKasMasuk', params ?? {}),
-  createKasMasuk: async (data: {
-    id_order: string | null
-    jenis_pembayaran: string
-    nominal: number
-    metode: string
-    diinput_oleh: string
-    keterangan?: string
-    foto_base64?: string
-    foto_filename?: string
-    nama_penerbit?: string
-    tanggal?: string
-    status_verifikasi?: string
-  }) => {
+  createKasMasuk: async (
+    data: {
+      id_order: string | null
+      jenis_pembayaran: string
+      nominal: number
+      metode: string
+      diinput_oleh: string
+      keterangan?: string
+      foto_base64?: string
+      foto_filename?: string
+      nama_penerbit?: string
+      tanggal?: string
+      status_verifikasi?: string
+    },
+    options?: { skipOfflineLog?: boolean },
+  ) => {
     const res = await gasPost<{ id_kas_masuk: string }>('createKasMasuk', data)
-    // Jangan simpan blob foto_base64 ke localStorage jika sudah sukses tersinkron agar tidak memenuhi kuota 5MB
-    const logPayload = res.success && data.foto_base64
-      ? { ...data, foto_base64: undefined }
-      : data
-    tryLogSync({
-      entity_type: 'KAS_MASUK',
-      title: `Kas Masuk: ${data.jenis_pembayaran} (${data.metode})`,
-      subtitle: data.keterangan || (data.nama_penerbit ? `Penerbit ${data.nama_penerbit}` : data.id_order ? `Order ${data.id_order}` : 'Non-Order'),
-      nominal: data.nominal,
-      status: res.success ? 'SYNCED' : 'FAILED',
-      action: 'createKasMasuk',
-      payload: logPayload as any,
-      error_message: res.error,
-    })
+    const isOfflineErr = !res.success && Boolean(res.isOffline || (typeof navigator !== 'undefined' && !navigator.onLine))
+    if (!(options?.skipOfflineLog && isOfflineErr)) {
+      // Jangan simpan blob foto_base64 ke localStorage jika sudah sukses tersinkron agar tidak memenuhi kuota 5MB
+      const logPayload = res.success && data.foto_base64
+        ? { ...data, foto_base64: undefined }
+        : data
+      tryLogSync({
+        entity_type: 'KAS_MASUK',
+        title: `Kas Masuk: ${data.jenis_pembayaran} (${data.metode})`,
+        subtitle: data.keterangan || (data.nama_penerbit ? `Penerbit ${data.nama_penerbit}` : data.id_order ? `Order ${data.id_order}` : 'Non-Order'),
+        nominal: data.nominal,
+        status: res.success ? 'SYNCED' : 'FAILED',
+        action: 'createKasMasuk',
+        payload: logPayload as any,
+        error_message: res.error,
+      })
+    }
     return res
   },
   verifyKasMasuk: async (id_kas_masuk: string, verified_by: string) => {
@@ -389,6 +412,9 @@ export const api = {
     foto_filename?: string
   }) => {
     const res = await gasPost<{ id_kas_keluar: string }>('createKasKeluar', data)
+    const logPayload = res.success && data.foto_base64
+      ? { ...data, foto_base64: undefined }
+      : data
     tryLogSync({
       entity_type: 'KAS_KELUAR',
       title: `Kas Keluar: ${data.kategori}`,
@@ -396,7 +422,32 @@ export const api = {
       nominal: data.nominal,
       status: res.success ? 'SYNCED' : 'FAILED',
       action: 'createKasKeluar',
-      payload: data as any,
+      payload: logPayload as any,
+      error_message: res.error,
+    })
+    return res
+  },
+  processOrderRefund: async (payload: {
+    mode: 'REFUND' | 'DEPOSIT'
+    id_order: string
+    nama_penerbit?: string
+    tanggal?: string
+    nominal?: number
+    sumber_kas?: string
+    rincian?: string
+    diinput_oleh?: string
+    foto_base64?: string
+    foto_filename?: string
+  }) => {
+    const res = await gasPost<{ id_kas_keluar?: string; id_kas_masuk?: string; nominal?: number }>('processOrderRefund', payload)
+    tryLogSync({
+      entity_type: payload.mode === 'REFUND' ? 'KAS_KELUAR' : 'KAS_MASUK',
+      title: payload.mode === 'REFUND' ? `Refund Order: ${payload.id_order}` : `Alih Deposit Order: ${payload.id_order}`,
+      subtitle: payload.rincian || payload.nama_penerbit || payload.id_order,
+      nominal: payload.nominal || 0,
+      status: res.success ? 'SYNCED' : 'FAILED',
+      action: 'processOrderRefund',
+      payload: { ...payload, foto_base64: res.success ? undefined : payload.foto_base64 },
       error_message: res.error,
     })
     return res

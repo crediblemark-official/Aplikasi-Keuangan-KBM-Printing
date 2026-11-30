@@ -4,7 +4,7 @@ import { api } from '@shared/api/gasClient'
 import { useSyncStore } from '@shared/stores/syncStore'
 import { getStorage, setStorage } from '@shared/utils/persistentStorage'
 import type { Order, KasMasuk } from '@shared/types'
-import { hitungStatusBayar, getTodayISO } from '@shared/utils/formatters'
+import { hitungStatusBayar, getTodayISO, isOrderPaymentRow } from '@shared/utils/formatters'
 
 const STORAGE_KEY = 'kbm_cached_orders_v2'
 const KM_STORAGE_KEY = 'kbm_cached_kas_masuk_v2'
@@ -129,7 +129,7 @@ export const useOrderStore = defineStore('orders', () => {
     const order = orders.value.find((o) => o.id_order.trim() === trimmedId)
 
     const payments = kasMasukList.value.filter(
-      (k) => k.id_order && k.id_order.trim() === trimmedId && (k as any).status_verifikasi !== 'BATAL' && k.jenis_pembayaran !== 'DEPOSIT'
+      (k) => k.id_order && k.id_order.trim() === trimmedId && isOrderPaymentRow(k)
     )
     const totalMasuk = payments.reduce((s, k) => s + (k.nominal || 0), 0)
     const status = hitungStatusBayar(totalMasuk, totalHarga, order?.status_order)
@@ -183,7 +183,7 @@ export const useOrderStore = defineStore('orders', () => {
         (kasMasukList.value.length === 0 || force) ? fetchKasMasuk(force) : Promise.resolve(),
       ])
 
-      if (res.success && res.data) {
+      if (res.success && res.data && !cleanSearch) {
         lastFetchOrdersTime = Date.now()
         // Merge with existing local orders:
         // HANYA pertahankan data lokal yang berstatus offline pending (ORD-OFFLINE-*).
@@ -194,7 +194,7 @@ export const useOrderStore = defineStore('orders', () => {
           (o) => o.id_order.startsWith('ORD-OFFLINE-') && !backendIds.has(o.id_order.trim()),
         )
         orders.value = [...localPending, ...res.data]
-      } else if (!res.isOffline) {
+      } else if (!res.success && !res.isOffline) {
         error.value = res.error ?? 'Gagal memuat data'
       }
     } finally {
@@ -214,10 +214,13 @@ export const useOrderStore = defineStore('orders', () => {
       : getTodayISO()
 
     try {
-      const res = await api.createOrder({
-        ...orderData,
-        tanggal: orderTanggal,
-      })
+      const res = await api.createOrder(
+        {
+          ...orderData,
+          tanggal: orderTanggal,
+        },
+        { skipOfflineLog: true },
+      )
 
       if (res.success && res.data) {
         // Berhasil terkirim online ke server GAS

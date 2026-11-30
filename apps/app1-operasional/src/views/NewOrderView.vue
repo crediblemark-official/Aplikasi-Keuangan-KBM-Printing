@@ -180,7 +180,7 @@ import {
 } from '../composables/useNewOrderForm'
 import { useOrderStore } from '../stores/orders'
 import { useAuthStore } from '../stores/auth'
-import { formatRupiah, getTodayISO } from '@shared/utils/formatters'
+import { formatRupiah, getTodayISO, isOrderPaymentRow } from '@shared/utils/formatters'
 import { api } from '@shared/api/gasClient'
 import type { UkuranBuku, JenisKertas, JenisFinishing, SkemaHarga } from '@shared/types'
 
@@ -202,7 +202,7 @@ const showUnlockConfirmModal = ref(false)
 const existingPayments = computed(() => {
   if (!editOrderId.value) return []
   return orderStore.kasMasukList.filter(
-    (k) => k.id_order && k.id_order.trim() === editOrderId.value.trim() && (k as any).status_verifikasi !== 'BATAL' && k.jenis_pembayaran !== 'DEPOSIT'
+    (k) => k.id_order && k.id_order.trim() === editOrderId.value.trim() && isOrderPaymentRow(k)
   )
 })
 
@@ -228,100 +228,119 @@ function handleConfirmUnlock() {
   showUnlockConfirmModal.value = false
 }
 
-async function loadExistingOrder() {
-  if (!editOrderId.value) return
-  isUnlockedByAdmin.value = false
-  await Promise.all([
-    orderStore.ensureOrderLoaded(editOrderId.value),
-    orderStore.kasMasukList.length === 0 ? orderStore.fetchKasMasuk(false) : Promise.resolve(),
-  ])
-  const existing = orderStore.orders.find((o) => o.id_order.trim() === editOrderId.value.trim())
-  if (existing) {
-    const rawJudulPenulis = existing.judul_penulis || ''
-    const parts = rawJudulPenulis.split(' / ')
-    const derivedJudul = existing.judul_buku || parts[0]?.trim() || ''
-    const derivedPenulis = existing.nama_penulis || (parts.length > 1 ? parts.slice(1).join(' / ').trim() : '')
+let activeEditLoadPromise: Promise<void> | null = null
+let activeEditLoadId = ''
 
-    let parsedFinishing: JenisFinishing[] = ['SOFT_COVER']
-    if (Array.isArray(existing.finishing)) {
-      parsedFinishing = [...existing.finishing]
-    } else if (typeof existing.finishing === 'string') {
-      const raw = (existing.finishing as string).trim()
-      if (raw.startsWith('[') && raw.endsWith(']')) {
-        try {
-          const parsed = JSON.parse(raw)
-          if (Array.isArray(parsed) && parsed.length > 0) parsedFinishing = parsed
-        } catch {}
-      } else {
-        const upper = raw.toUpperCase()
-        if (upper.includes('HARD_COVER') || upper.includes('HARDCOVER')) {
-          parsedFinishing = ['HARD_COVER']
-        } else if (upper.includes('SOFT_COVER') || upper.includes('SOFTCOVER')) {
-          parsedFinishing = ['SOFT_COVER']
+async function loadExistingOrder(forceRefresh = true) {
+  const targetId = editOrderId.value.trim()
+  if (!targetId) return
+  if (activeEditLoadPromise && activeEditLoadId === targetId) {
+    return activeEditLoadPromise
+  }
+
+  const run = (async () => {
+    isUnlockedByAdmin.value = false
+    await Promise.all([
+      orderStore.ensureOrderLoaded(targetId, forceRefresh),
+      forceRefresh || orderStore.kasMasukList.length === 0 ? orderStore.fetchKasMasuk(forceRefresh) : Promise.resolve(),
+    ])
+    const existing = orderStore.orders.find((o) => o.id_order.trim() === targetId)
+    if (existing) {
+      const rawJudulPenulis = existing.judul_penulis || ''
+      const parts = rawJudulPenulis.split(' / ')
+      const derivedJudul = existing.judul_buku || parts[0]?.trim() || ''
+      const derivedPenulis = existing.nama_penulis || (parts.length > 1 ? parts.slice(1).join(' / ').trim() : '')
+
+      let parsedFinishing: JenisFinishing[] = ['SOFT_COVER']
+      if (Array.isArray(existing.finishing)) {
+        parsedFinishing = [...existing.finishing]
+      } else if (typeof existing.finishing === 'string') {
+        const raw = (existing.finishing as string).trim()
+        if (raw.startsWith('[') && raw.endsWith(']')) {
+          try {
+            const parsed = JSON.parse(raw)
+            if (Array.isArray(parsed) && parsed.length > 0) parsedFinishing = parsed
+          } catch {}
+        } else {
+          const upper = raw.toUpperCase()
+          if (upper.includes('HARD_COVER') || upper.includes('HARDCOVER')) {
+            parsedFinishing = ['HARD_COVER']
+          } else if (upper.includes('SOFT_COVER') || upper.includes('SOFTCOVER')) {
+            parsedFinishing = ['SOFT_COVER']
+          }
         }
       }
-    }
 
-    let penangananItems: any[] = []
-    if (Array.isArray(existing.penanganan_rincian) && existing.penanganan_rincian.length > 0) {
-      penangananItems = existing.penanganan_rincian.map((it: any) => ({
-        id: it.id || ('penanganan_' + Math.random().toString(36).substring(2, 7)),
-        nama: it.nama || '',
-        qty: Number(it.qty) || 0,
-        harga: Number(it.harga) || 0,
-        total: Number(it.total) || ((Number(it.qty) || 0) * (Number(it.harga) || 0)),
-      }))
-    } else if (existing.biaya_penanganan && existing.biaya_penanganan > 0) {
-      penangananItems = [{
-        id: 'penanganan_legacy',
-        nama: existing.penanganan_nama || '',
-        qty: Number(existing.penanganan_qty) || 1,
-        harga: Number(existing.penanganan_harga) || Number(existing.biaya_penanganan) || 0,
-        total: Number(existing.biaya_penanganan) || 0,
-      }]
-    } else {
-      penangananItems = [{
-        id: 'penanganan_1',
-        nama: existing.penanganan_nama || '',
-        qty: Number(existing.penanganan_qty) || 0,
-        harga: Number(existing.penanganan_harga) || 0,
-        total: 0,
-      }]
-    }
+      let penangananItems: any[] = []
+      if (Array.isArray(existing.penanganan_rincian) && existing.penanganan_rincian.length > 0) {
+        penangananItems = existing.penanganan_rincian.map((it: any) => ({
+          id: it.id || ('penanganan_' + Math.random().toString(36).substring(2, 7)),
+          nama: it.nama || '',
+          qty: Number(it.qty) || 0,
+          harga: Number(it.harga) || 0,
+          total: Number(it.total) || ((Number(it.qty) || 0) * (Number(it.harga) || 0)),
+        }))
+      } else if (existing.biaya_penanganan && existing.biaya_penanganan > 0) {
+        penangananItems = [{
+          id: 'penanganan_legacy',
+          nama: existing.penanganan_nama || '',
+          qty: Number(existing.penanganan_qty) || 1,
+          harga: Number(existing.penanganan_harga) || Number(existing.biaya_penanganan) || 0,
+          total: Number(existing.biaya_penanganan) || 0,
+        }]
+      } else {
+        penangananItems = [{
+          id: 'penanganan_1',
+          nama: existing.penanganan_nama || '',
+          qty: Number(existing.penanganan_qty) || 0,
+          harga: Number(existing.penanganan_harga) || 0,
+          total: 0,
+        }]
+      }
 
-    orderForm.form.value = {
-      tanggal: existing.tanggal ? String(existing.tanggal).split('T')[0] : getTodayISO(),
-      skema_harga: (existing.skema_harga as SkemaHarga) || 'NORMAL',
-      nama_penerbit: existing.nama_penerbit || '',
-      judul_buku: derivedJudul,
-      nama_penulis: derivedPenulis,
-      alamat_penerbit: existing.alamat_penerbit || '',
-      kontak_penerbit: existing.kontak_penerbit || '',
-      jml_pcs: existing.jml_pcs || 100,
-      ukuran: (existing.ukuran as UkuranBuku) || 'A5',
-      ukuran_custom: existing.ukuran_custom || '',
-      kertas: (existing.kertas as JenisKertas) || 'BP_57',
-      kertas_bw: (existing.kertas_bw as JenisKertas) || (existing.kertas as JenisKertas) || 'BP_57',
-      kertas_fc: (existing.kertas_fc as JenisKertas) || (existing.kertas as JenisKertas) || 'HVS_80',
-      is_kertas_sama: !existing.kertas_fc || existing.kertas_bw === existing.kertas_fc,
-      packing_dus_tipe: existing.packing_dus_tipe || null,
-      packing_dus_qty: existing.packing_dus_qty || 0,
-      penanganan_items: penangananItems,
-      penanganan_nama: existing.penanganan_nama || '',
-      penanganan_qty: existing.penanganan_qty || 0,
-      penanganan_harga: existing.penanganan_harga || 0,
-      biaya_penanganan: existing.biaya_penanganan || 0,
-      cetak_bw: existing.cetak_bw || 0,
-      cetak_fc: existing.cetak_fc || 0,
-      finishing: parsedFinishing,
-      total_harga: existing.total_harga || 0,
-      catatan: existing.catatan || '',
+      orderForm.form.value = {
+        tanggal: existing.tanggal ? String(existing.tanggal).split('T')[0] : getTodayISO(),
+        skema_harga: (existing.skema_harga as SkemaHarga) || 'NORMAL',
+        nama_penerbit: existing.nama_penerbit || '',
+        judul_buku: derivedJudul,
+        nama_penulis: derivedPenulis,
+        alamat_penerbit: existing.alamat_penerbit || '',
+        kontak_penerbit: existing.kontak_penerbit || '',
+        jml_pcs: existing.jml_pcs || 100,
+        ukuran: (existing.ukuran as UkuranBuku) || 'A5',
+        ukuran_custom: existing.ukuran_custom || '',
+        kertas: (existing.kertas as JenisKertas) || 'BP_57',
+        kertas_bw: (existing.kertas_bw as JenisKertas) || (existing.kertas as JenisKertas) || 'BP_57',
+        kertas_fc: (existing.kertas_fc as JenisKertas) || (existing.kertas as JenisKertas) || 'HVS_80',
+        is_kertas_sama: !existing.kertas_fc || existing.kertas_bw === existing.kertas_fc,
+        packing_dus_tipe: existing.packing_dus_tipe || null,
+        packing_dus_qty: existing.packing_dus_qty || 0,
+        penanganan_items: penangananItems,
+        penanganan_nama: existing.penanganan_nama || '',
+        penanganan_qty: existing.penanganan_qty || 0,
+        penanganan_harga: existing.penanganan_harga || 0,
+        biaya_penanganan: existing.biaya_penanganan || 0,
+        cetak_bw: existing.cetak_bw || 0,
+        cetak_fc: existing.cetak_fc || 0,
+        finishing: parsedFinishing,
+        total_harga: existing.total_harga || 0,
+        catatan: existing.catatan || '',
+      }
+      // Cek apakah harga tersimpan cocok dengan hitungan spesifikasi
+      const calculatedTotal = orderForm.priceBreakdown.value?.total_harga || 0
+      const isMatchingPricelist = calculatedTotal > 0 && Math.abs((existing.total_harga || 0) - calculatedTotal) < 100
+      orderForm.isCustomPrice.value = !isMatchingPricelist
     }
-    // Cek apakah harga tersimpan cocok dengan hitungan spesifikasi
-    const calculatedTotal = orderForm.priceBreakdown.value?.total_harga || 0
-    const isMatchingPricelist = calculatedTotal > 0 && Math.abs((existing.total_harga || 0) - calculatedTotal) < 100
-    orderForm.isCustomPrice.value = !isMatchingPricelist
-  }
+  })().finally(() => {
+    if (activeEditLoadPromise === run) {
+      activeEditLoadPromise = null
+      activeEditLoadId = ''
+    }
+  })
+
+  activeEditLoadId = targetId
+  activeEditLoadPromise = run
+  return run
 }
 
 async function submitOrder() {

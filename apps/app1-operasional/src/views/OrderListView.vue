@@ -92,7 +92,7 @@
             <tbody>
               <TableStateRow :colspan="9" :loading="orderStore.isLoading" :is-empty="filteredOrders.length === 0"
                 empty-text="Tidak ada order ditemukan" loading-text="Memuat daftar order..." />
-              <tr v-for="order in displayedOrders" :key="order.id_order" @click="router.push(`/order/${order.id_order}`)"
+              <tr v-for="order in displayedOrders" :key="order.id_order" @click="navigateTo(`detail:${order.id_order}`, `/order/${order.id_order}`)"
                 class="hover:bg-slate-50/80 cursor-pointer transition-colors">
                 <td class="font-mono text-xs font-semibold text-slate-700 whitespace-nowrap">
                   {{ order.id_order }}
@@ -150,11 +150,13 @@
                     <button
                       v-if="order.status_order !== 'BATAL'"
                       type="button"
-                      @click="router.push(`/order/edit/${order.id_order}`)"
-                      class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold text-blue-600 bg-blue-50 hover:bg-blue-100 transition-all cursor-pointer hover:shadow-xs"
+                      @click="navigateTo(`edit:${order.id_order}`, `/order/edit/${order.id_order}`)"
+                      :disabled="navigatingKey === `edit:${order.id_order}`"
+                      class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold text-blue-600 bg-blue-50 hover:bg-blue-100 active:scale-95 transition-all cursor-pointer hover:shadow-xs disabled:opacity-70"
                       title="Edit Spesifikasi & Data Order"
                     >
-                      <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                      <span v-if="navigatingKey === `edit:${order.id_order}`" class="w-3.5 h-3.5 border-2 border-blue-600 border-t-transparent rounded-full animate-spin"></span>
+                      <svg v-else class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
                           d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
                       </svg>
@@ -162,19 +164,26 @@
                     <button
                       v-if="order.status_order !== 'BATAL' && orderStore.getPaymentStatus(order.id_order, order.total_harga) !== 'LUNAS'"
                       type="button"
-                      @click="router.push(`/payment/new/${order.id_order}`)"
-                      class="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-bold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 transition-all cursor-pointer hover:shadow-xs border border-emerald-200/60"
+                      @click="navigateTo(`pay:${order.id_order}`, `/payment/new/${order.id_order}`)"
+                      :disabled="navigatingKey === `pay:${order.id_order}`"
+                      class="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-bold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 active:scale-95 transition-all cursor-pointer hover:shadow-xs border border-emerald-200/60 disabled:opacity-70"
                       title="Catat Pembayaran Masuk"
                     >
-                      <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                      <span v-if="navigatingKey === `pay:${order.id_order}`" class="w-3.5 h-3.5 border-2 border-emerald-700 border-t-transparent rounded-full animate-spin"></span>
+                      <svg v-else class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
                           d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
                       </svg>
                       <span>+ Bayar</span>
                     </button>
-                    <button type="button" @click="router.push(`/order/${order.id_order}`)"
-                      class="px-2.5 py-1 rounded-lg text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 transition-colors cursor-pointer">
-                      Detail →
+                    <button
+                      type="button"
+                      @click="navigateTo(`detail:${order.id_order}`, `/order/${order.id_order}`)"
+                      :disabled="navigatingKey === `detail:${order.id_order}`"
+                      class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 active:scale-95 transition-all cursor-pointer disabled:opacity-70"
+                    >
+                      <span v-if="navigatingKey === `detail:${order.id_order}`" class="w-3 h-3 border-2 border-slate-600 border-t-transparent rounded-full animate-spin"></span>
+                      <span>{{ navigatingKey === `detail:${order.id_order}` ? 'Membuka...' : 'Detail →' }}</span>
                     </button>
                   </div>
                 </td>
@@ -234,7 +243,7 @@
 import { ref, computed, watch, onMounted } from 'vue'
 import { useRoute } from 'vue-router'
 import {
-  IonPage, IonContent, useIonRouter, onIonViewWillEnter,
+  IonPage, IonContent, useIonRouter, onIonViewWillEnter, onIonViewWillLeave,
 } from '@ionic/vue'
 import PageHeader from '@shared/components/PageHeader.vue'
 import SearchInput from '@shared/components/SearchInput.vue'
@@ -254,6 +263,18 @@ const route = useRoute()
 const orderStore = useOrderStore()
 const syncStore = useSyncStore()
 const router = useIonRouter()
+
+const navigatingKey = ref<string | null>(null)
+let navResetTimer: ReturnType<typeof setTimeout> | null = null
+
+function navigateTo(key: string, path: string) {
+  navigatingKey.value = key
+  if (navResetTimer) clearTimeout(navResetTimer)
+  navResetTimer = setTimeout(() => {
+    navigatingKey.value = null
+  }, 1500)
+  router.push(path)
+}
 
 const mobileLeftItems = computed<BottomNavItem[]>(() => [
   { id: 'home', path: '/home', label: 'Beranda' },
@@ -406,11 +427,17 @@ onMounted(() => {
 })
 
 onIonViewWillEnter(() => {
+  navigatingKey.value = null
   if (route.query.q) {
     search.value = String(route.query.q)
   }
   orderStore.fetchOrders()
   orderStore.fetchKasMasuk()
+})
+
+onIonViewWillLeave(() => {
+  navigatingKey.value = null
+  if (navResetTimer) clearTimeout(navResetTimer)
 })
 
 watch(

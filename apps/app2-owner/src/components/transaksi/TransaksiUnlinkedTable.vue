@@ -66,15 +66,14 @@
             {{ item.keterangan || '-' }}
           </td>
           <td class="text-center px-3 py-3 whitespace-nowrap">
-            <a
+            <button
               v-if="item.fileId"
-              :href="`https://drive.google.com/file/d/${item.fileId}/view`"
-              target="_blank"
-              rel="noopener"
-              class="text-blue-600 hover:text-blue-800 font-bold underline text-xs"
+              type="button"
+              @click="openProofFile(item.fileId)"
+              class="text-blue-600 hover:text-blue-800 font-bold underline text-xs cursor-pointer"
             >
               Lihat
-            </a>
+            </button>
             <span v-else class="text-slate-300 text-xs italic">-</span>
           </td>
           <td class="text-center px-3 py-3 whitespace-nowrap">
@@ -99,7 +98,7 @@
 import { useRouter } from 'vue-router'
 import TableScrollWrapper from '@shared/components/TableScrollWrapper.vue'
 import TableStateRow from '@shared/components/TableStateRow.vue'
-import { formatRupiah, formatTanggal, formatMetode } from '@shared/utils/formatters'
+import { formatRupiah, formatTanggal, formatMetode, openProofFile } from '@shared/utils/formatters'
 
 defineProps<{
   items: any[]

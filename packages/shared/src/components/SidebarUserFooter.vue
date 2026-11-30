@@ -101,90 +101,34 @@
       </button>
     </div>
 
-    <!-- SECRET RESET DATA MODAL -->
+    <!-- SAFE CACHE MAINTENANCE MODAL (Database Cloud Aman) -->
     <BaseModal
       v-model="showResetModal"
-      title="⚙️ Pengaturan Reset Data (Maintenance)"
-      subtitle="Fitur Khusus Pengosongan Database"
+      title="⚙️ Pemeliharaan Cache Lokal"
+      subtitle="Muat Ulang Cache Browser (Data Cloud Tetap Aman)"
       max-width="max-w-lg"
     >
       <div class="space-y-4 py-1 text-slate-700 text-xs">
-        <!-- Warning Alert -->
-        <div class="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 space-y-1">
-          <div class="flex items-center gap-2 font-bold text-rose-900 text-xs sm:text-sm">
-            <svg class="w-4 h-4 text-rose-600 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+        <div class="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 space-y-1">
+          <div class="flex items-center gap-2 font-bold text-amber-900 text-xs sm:text-sm">
+            <svg class="w-4 h-4 text-amber-600 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
             </svg>
-            <span>Tindakan Pengosongan Database</span>
+            <span>Pembersihan Cache Lokal Browser</span>
           </div>
-          <p class="text-[11px] leading-relaxed text-rose-700">
-            Fitur ini akan mengosongkan data transaksi terpilih di spreadsheet Google Sheets. Header kolom tetap aman. Data yang terhapus tidak dapat dikembalikan.
+          <p class="text-[11px] leading-relaxed text-amber-800">
+            Fitur ini hanya membersihkan cache lokal browser/perangkat agar data segar ditarik ulang dari server. Data di database PostgreSQL <strong>tetap 100% aman dan tidak dihapus</strong>.
           </p>
         </div>
 
-        <!-- Target Data Checkboxes -->
-        <div class="space-y-2">
-          <p class="font-bold text-slate-800 text-[11px] uppercase tracking-wider">
-            Pilih Data yang Akan Dikosongkan:
-          </p>
-          <div class="space-y-2 bg-slate-50 p-3 rounded-xl border border-slate-200">
-            <label class="flex items-start gap-2.5 cursor-pointer">
-              <input type="checkbox" v-model="resetOptions.orders" class="mt-0.5 rounded text-rose-600 focus:ring-rose-500 w-4 h-4 cursor-pointer" />
-              <div>
-                <span class="font-bold text-slate-800">Tabel Orders (Pesanan Cetak)</span>
-                <p class="text-[10px] text-slate-500 leading-tight">Menghapus seluruh antrean order dan data faktur</p>
-              </div>
-            </label>
-
-            <label class="flex items-start gap-2.5 cursor-pointer">
-              <input type="checkbox" v-model="resetOptions.kas_masuk" class="mt-0.5 rounded text-rose-600 focus:ring-rose-500 w-4 h-4 cursor-pointer" />
-              <div>
-                <span class="font-bold text-slate-800">Tabel Kas Masuk (Pembayaran & DP)</span>
-                <p class="text-[10px] text-slate-500 leading-tight">Menghapus seluruh histori setoran uang kasir & pelanggan</p>
-              </div>
-            </label>
-
-            <label class="flex items-start gap-2.5 cursor-pointer">
-              <input type="checkbox" v-model="resetOptions.kas_keluar" class="mt-0.5 rounded text-rose-600 focus:ring-rose-500 w-4 h-4 cursor-pointer" />
-              <div>
-                <span class="font-bold text-slate-800">Tabel Kas Keluar (Pengeluaran Toko)</span>
-                <p class="text-[10px] text-slate-500 leading-tight">Menghapus seluruh catatan biaya operasional & bahan baku</p>
-              </div>
-            </label>
-
-            <label class="flex items-start gap-2.5 cursor-pointer">
-              <input type="checkbox" v-model="resetOptions.clients" class="mt-0.5 rounded text-rose-600 focus:ring-rose-500 w-4 h-4 cursor-pointer" />
-              <div>
-                <span class="font-bold text-slate-800">Tabel Clients (Buku Kontak Penerbit)</span>
-                <p class="text-[10px] text-slate-500 leading-tight">Opsional: Kosongkan riwayat klien & alamat tersimpan</p>
-              </div>
-            </label>
-
-            <label class="flex items-start gap-2.5 cursor-pointer border-t border-slate-200/80 pt-2">
-              <input type="checkbox" v-model="resetOptions.cache" class="mt-0.5 rounded text-indigo-600 focus:ring-indigo-500 w-4 h-4 cursor-pointer" />
-              <div>
-                <span class="font-bold text-indigo-900">Bersihkan Cache Lokal Browser</span>
-                <p class="text-[10px] text-slate-500 leading-tight">Mengosongkan cache order sessionStorage di browser</p>
-              </div>
-            </label>
-          </div>
-        </div>
-
-        <!-- Security Confirmation Input -->
-        <div class="space-y-1.5 pt-1">
-          <label class="block font-bold text-slate-700 text-xs">
-            Konfirmasi Keamanan:
+        <div class="space-y-2 bg-slate-50 p-3 rounded-xl border border-slate-200">
+          <label class="flex items-start gap-2.5 cursor-pointer">
+            <input type="checkbox" v-model="resetOptions.cache" class="mt-0.5 rounded text-indigo-600 focus:ring-indigo-500 w-4 h-4 cursor-pointer" />
+            <div>
+              <span class="font-bold text-indigo-900">Bersihkan Cache Lokal Browser &amp; IndexedDB</span>
+              <p class="text-[10px] text-slate-500 leading-tight">Mengosongkan cache order/keuangan lokal lalu memuat ulang halaman</p>
+            </div>
           </label>
-          <p class="text-[11px] text-slate-500">
-            Ketik kata <strong class="text-rose-600 font-mono">RESET</strong> atau masukkan PIN Kasir / Password Owner:
-          </p>
-          <input
-            v-model="confirmInput"
-            type="text"
-            placeholder="Ketik RESET atau masukkan PIN..."
-            class="form-input text-xs py-2 w-full font-mono uppercase font-bold tracking-wider"
-            :disabled="isSubmitting"
-          />
         </div>
 
         <!-- Error Feedback -->
@@ -211,19 +155,14 @@
           <button
             type="button"
             @click="executeReset"
-            :disabled="isSubmitting || !isFormValid"
-            class="btn-primary h-9 px-4 text-xs font-bold !bg-rose-600 hover:!bg-rose-700 text-white cursor-pointer shadow-md shadow-rose-600/20 disabled:opacity-50"
+            :disabled="isSubmitting || !resetOptions.cache"
+            class="btn-primary h-9 px-4 text-xs font-bold cursor-pointer disabled:opacity-50"
           >
             <span v-if="isSubmitting" class="flex items-center gap-1.5">
               <span class="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin"></span>
-              <span>Mereset Data...</span>
+              <span>Membersihkan...</span>
             </span>
-            <span v-else class="flex items-center gap-1.5">
-              <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-              </svg>
-              <span>Kosongkan Data Terpilih</span>
-            </span>
+            <span v-else>Bersihkan Cache</span>
           </button>
         </div>
       </template>
@@ -234,7 +173,6 @@
 <script setup lang="ts">
 import { ref, computed } from 'vue'
 import BaseModal from './BaseModal.vue'
-import { api } from '../api/gasClient'
 import { useSyncStore } from '../stores/syncStore'
 
 const syncStore = useSyncStore()
@@ -333,39 +271,37 @@ function cancelLongPress() {
 }
 
 async function executeReset() {
-  if (!isFormValid.value || isSubmitting.value) return
+  if (!resetOptions.value.cache || isSubmitting.value) return
   isSubmitting.value = true
   errorMessage.value = ''
   successMessage.value = ''
 
   try {
-    const res = await api.resetData({
-      confirmation: confirmInput.value.trim(),
-      pin: confirmInput.value.trim(),
-      reset_orders: resetOptions.value.orders,
-      reset_kas_masuk: resetOptions.value.kas_masuk,
-      reset_kas_keluar: resetOptions.value.kas_keluar,
-      reset_clients: resetOptions.value.clients,
-    })
-
-    if (res.success) {
-      if (resetOptions.value.cache) {
-        try {
-          sessionStorage.removeItem('kbm_cached_orders_v1')
-        } catch {}
-      }
-
-      successMessage.value = `✅ ${res.message || 'Data berhasil dikosongkan!'}`
-
-      setTimeout(() => {
-        showResetModal.value = false
-        window.location.reload()
-      }, 1400)
-    } else {
-      errorMessage.value = res.error || 'Gagal mereset data. Periksa kata konfirmasi atau PIN Anda.'
+    const { clearAllStorage } = await import('../utils/persistentStorage')
+    await clearAllStorage()
+    const cacheKeys = [
+      'kbm_cached_orders_v1',
+      'kbm_cached_orders_v2',
+      'kbm_cached_kas_masuk_v2',
+      'kbm_owner_km_cache_v1',
+      'kbm_owner_kk_cache_v1',
+      'kbm_owner_orders_cache_v1',
+      'kbm_owner_clients_cache_v1',
+    ]
+    for (const k of cacheKeys) {
+      try {
+        localStorage.removeItem(k)
+        sessionStorage.removeItem(k)
+      } catch {}
     }
+
+    successMessage.value = '✅ Cache lokal berhasil dibersihkan. Memuat ulang...'
+    setTimeout(() => {
+      showResetModal.value = false
+      window.location.reload()
+    }, 900)
   } catch (err: any) {
-    errorMessage.value = err.message || 'Terjadi kesalahan jaringan saat memproses reset data.'
+    errorMessage.value = err?.message || 'Gagal membersihkan cache lokal.'
   } finally {
     isSubmitting.value = false
   }

@@ -280,9 +280,12 @@ const selesaiCount = computed(() =>
   filteredOrdersByPeriode.value.filter((o) => o.status_order === 'SELESAI').length
 )
 const recentOrders = computed(() => {
-  const source = filteredOrdersByPeriode.value.length > 0 ? filteredOrdersByPeriode.value : orderStore.orders
-  return [...source]
-    .sort((a, b) => String(b.tanggal || '').localeCompare(String(a.tanggal || '')))
+  return [...filteredOrdersByPeriode.value]
+    .sort((a, b) => {
+      const dateCmp = String(b.tanggal || '').localeCompare(String(a.tanggal || ''))
+      if (dateCmp !== 0) return dateCmp
+      return String(b.id_order || '').localeCompare(String(a.id_order || ''))
+    })
     .slice(0, 5)
 })
 

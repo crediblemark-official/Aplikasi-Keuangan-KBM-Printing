@@ -112,7 +112,7 @@ import LaporanInsightCards from '../components/laporan/LaporanInsightCards.vue'
 import LaporanOfficialPdfModal from '../components/laporan/LaporanOfficialPdfModal.vue'
 import { useLaporanAnalytics } from '../composables/useLaporanAnalytics'
 import { useFinanceStore } from '../stores/finance'
-import { formatRupiah, getCurrentPeriode, isDateInFilterRange } from '@shared/utils/formatters'
+import { formatRupiah, getCurrentPeriode, isDateInFilterRange, isRealCashInflow } from '@shared/utils/formatters'
 import type { DateFilterValue } from '@shared/types'
 import { Chart, registerables } from 'chart.js'
 
@@ -167,7 +167,7 @@ function renderTrendChart() {
   const keluarMap = new Map<string, number>()
 
   kasMasukList.value
-    .filter((k) => k.status_verifikasi === 'VERIFIED' && isDateInFilterRange(k.tanggal, dateFilter.value))
+    .filter((k) => isRealCashInflow(k) && isDateInFilterRange(k.tanggal, dateFilter.value))
     .forEach((k) => {
       const ym = String(k.tanggal || '').slice(0, 7)
       if (!ym) return

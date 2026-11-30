@@ -101,12 +101,12 @@
             </td>
             <td class="text-slate-500 text-xs">{{ item.diinput_oleh }}</td>
             <td>
-              <a v-if="item.file_id_nota || item.link_nota"
-                 :href="item.link_nota || (item.file_id_nota && item.file_id_nota.startsWith('http') ? item.file_id_nota : `https://drive.google.com/file/d/${item.file_id_nota}/view`)"
-                 target="_blank" rel="noopener"
-                 class="text-blue-600 hover:text-blue-800 text-xs font-semibold underline inline-flex items-center gap-1">
+              <button v-if="item.file_id_nota || item.link_nota"
+                 type="button"
+                 @click="openProofFile(item.link_nota || item.file_id_nota)"
+                 class="text-blue-600 hover:text-blue-800 text-xs font-semibold underline inline-flex items-center gap-1 cursor-pointer">
                 <span>Lihat Nota</span>
-              </a>
+              </button>
               <span v-else class="text-slate-400 text-[11px] italic">Tanpa nota</span>
             </td>
           </tr>
@@ -144,7 +144,7 @@ import { useFinanceStore } from '../stores/finance'
 import { storeToRefs } from 'pinia'
 import { useToast } from '@shared/utils/useToast'
 import { KATEGORI_KAS_KELUAR_OPTIONS, SUMBER_KAS_OPTIONS } from '@shared/constants'
-import { formatRupiah, formatTanggal, formatMetode, formatKategori, getTodayISO, getCurrentPeriode } from '@shared/utils/formatters'
+import { formatRupiah, formatTanggal, formatMetode, formatKategori, getTodayISO, getCurrentPeriode, openProofFile } from '@shared/utils/formatters'
 import type { KasKeluar } from '@shared/types'
 
 const financeStore = useFinanceStore()

@@ -8,6 +8,13 @@
         @back="router.push('/order/list')"
       >
         <template #actions>
+          <span
+            v-if="isLoading && order"
+            class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-red-50 text-red-600 text-[11px] font-semibold border border-red-100"
+          >
+            <span class="w-3 h-3 border-2 border-red-600 border-t-transparent rounded-full animate-spin"></span>
+            <span class="hidden sm:inline">Menyinkronkan...</span>
+          </span>
           <BaseButton
             v-if="order && order.status_order !== 'BATAL'"
             variant="secondary"
@@ -35,10 +42,7 @@
 
     <ion-content :fullscreen="true">
       <!-- Loading State -->
-      <div v-if="isLoading && !order" class="flex flex-col items-center justify-center py-20 gap-3">
-        <ion-spinner name="crescent" class="w-8 h-8 text-red-600"></ion-spinner>
-        <p class="text-xs text-slate-400 font-medium">Memuat detail order...</p>
-      </div>
+      <DetailSkeleton v-if="isLoading && !order" label="Memuat detail order..." />
 
       <!-- Not Found / Error State -->
       <div v-else-if="!order" class="flex flex-col items-center justify-center py-20 px-4 text-center">
@@ -260,19 +264,18 @@
                 </div>
                 <div class="text-right flex flex-col items-end gap-1">
                   <div class="flex items-center gap-2">
-                    <a
+                    <button
                       v-if="km.file_id_bukti || km.link_bukti"
-                      :href="km.link_bukti || (km.file_id_bukti && km.file_id_bukti.startsWith('http') ? km.file_id_bukti : `https://drive.google.com/file/d/${km.file_id_bukti}/view`)"
-                      target="_blank"
-                      rel="noopener"
+                      type="button"
+                      @click="openProofFile(km.link_bukti || km.file_id_bukti)"
                       class="inline-flex items-center gap-1 text-[11px] font-semibold text-red-600 hover:text-red-700 bg-red-50 hover:bg-red-100 border border-red-200/80 px-2 py-0.5 rounded transition-colors cursor-pointer"
-                      title="Buka bukti pembayaran di Google Drive"
+                      title="Buka bukti pembayaran"
                     >
                       <span>Lihat Bukti</span>
                       <svg class="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
                       </svg>
-                    </a>
+                    </button>
                     <span v-else class="text-slate-400 text-[10px] italic">Tanpa bukti</span>
                     <StatusBadge :status="km.status_verifikasi" size="xs" />
                   </div>
@@ -602,6 +605,7 @@ import {
   IonPage, IonHeader, IonContent, IonSpinner, IonToast, useIonRouter, onIonViewWillEnter,
 } from '@ionic/vue'
 import PageHeader from '@shared/components/PageHeader.vue'
+import DetailSkeleton from '@shared/components/DetailSkeleton.vue'
 import SectionHeader from '@shared/components/SectionHeader.vue'
 import ConfirmModal from '@shared/components/ConfirmModal.vue'
 import { useOrderStore } from '../stores/orders'
@@ -611,7 +615,7 @@ import BaseButton from '@shared/components/BaseButton.vue'
 import RefundOrderModal from '@shared/components/RefundOrderModal.vue'
 import { api } from '@shared/api/gasClient'
 import type { KasMasuk, OrderLog } from '@shared/types'
-import { formatRupiah, formatTanggal, formatDatetime, formatMetode, formatFinishing, formatKertas, formatKertasOrder, getVerificationStatus } from '@shared/utils/formatters'
+import { formatRupiah, formatTanggal, formatDatetime, formatMetode, formatFinishing, formatKertas, formatKertasOrder, getVerificationStatus, openProofFile } from '@shared/utils/formatters'
 
 const props = defineProps<{
   id?: string

@@ -276,10 +276,15 @@ export const useSyncStore = defineStore('sync', () => {
             const tempId = item.payload.temp_id_order
             const realId = createRes.data.id_order
 
-            // Rekonsiliasi antrean lain yang masih menggunakan temp_id_order
+            // Rekonsiliasi antrean lain yang masih menggunakan temp_id_order (top-level maupun nested order)
             logs.value.forEach((l) => {
-              if (l.payload && (l.payload as any).id_order === tempId) {
-                ;(l.payload as any).id_order = realId
+              const p = l.payload as any
+              if (!p) return
+              if (p.id_order === tempId) {
+                p.id_order = realId
+              }
+              if (p.order && p.order.id_order === tempId) {
+                p.order.id_order = realId
               }
             })
             saveToStorage()
@@ -320,18 +325,19 @@ export const useSyncStore = defineStore('sync', () => {
           break
         }
         case 'updateOrderStatus': {
-          const { id_order, status } = item.payload as any
-          res = await api.updateOrderStatus(id_order, status)
+          const { id_order, status, actor } = item.payload as any
+          res = await api.updateOrderStatus(id_order, status, actor)
           break
         }
         case 'updateOrder': {
           const orderData = (item.payload.order || item.payload) as any
-          res = await api.updateOrder(orderData)
+          const actor = (item.payload as any).actor
+          res = await api.updateOrder(orderData, actor)
           break
         }
         case 'deleteOrder': {
-          const { id_order, permanent } = item.payload as any
-          res = await api.deleteOrder(id_order, permanent)
+          const { id_order, permanent, actor } = item.payload as any
+          res = await api.deleteOrder(id_order, permanent, actor)
           break
         }
         case 'verifyKasMasuk': {
@@ -339,8 +345,30 @@ export const useSyncStore = defineStore('sync', () => {
           res = await api.verifyKasMasuk(id_kas_masuk, verified_by)
           break
         }
+        case 'rejectKasMasuk': {
+          const { id_kas_masuk, alasan, rejected_by } = item.payload as any
+          res = await api.rejectKasMasuk(id_kas_masuk, alasan, rejected_by)
+          break
+        }
+        case 'updateKasMasuk': {
+          res = await api.updateKasMasuk(item.payload as any)
+          break
+        }
+        case 'deleteKasMasuk': {
+          const { id_kas_masuk } = item.payload as any
+          res = await api.deleteKasMasuk(id_kas_masuk)
+          break
+        }
+        case 'updateKasKeluar': {
+          res = await api.updateKasKeluar(item.payload as any)
+          break
+        }
+        case 'processOrderRefund': {
+          res = await api.processOrderRefund(item.payload as any)
+          break
+        }
         default:
-          res = { success: true }
+          res = { success: false, error: `Action sync '${item.action}' tidak didukung untuk retry` }
       }
 
       if (res.success) {

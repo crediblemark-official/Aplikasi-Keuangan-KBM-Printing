@@ -1,5 +1,6 @@
 import { createRouter, createWebHistory, createWebHashHistory } from '@ionic/vue-router'
 import type { RouteRecordRaw } from 'vue-router'
+import { attachRouterLoading } from '@shared/utils/loadingState'
 
 const routes: RouteRecordRaw[] = [
   { path: '/', redirect: '/home' },
@@ -74,5 +75,7 @@ router.beforeEach(() => {
     document.activeElement.blur()
   }
 })
+
+attachRouterLoading(router)
 
 export default router

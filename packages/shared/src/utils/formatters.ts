@@ -15,12 +15,18 @@ export function formatRupiah(nominal: number, withPrefix = true): string {
 }
 
 /**
- * Format ISO date string ke tanggal Indonesia
+ * Format ISO date string ke tanggal Indonesia (zona waktu Asia/Jakarta)
  * @example formatTanggal("2026-09-19") → "19 Sep 2026"
  */
-export function formatTanggal(dateStr: string): string {
-  const date = new Date(dateStr)
+export function formatTanggal(dateStr: string | Date | null | undefined): string {
+  if (!dateStr) return '-'
+  const raw = dateStr instanceof Date ? dateStr.toISOString() : String(dateStr).trim()
+  if (!raw) return '-'
+  const normalized = /^\d{4}-\d{2}-\d{2}$/.test(raw) ? `${raw}T12:00:00+07:00` : raw
+  const date = new Date(normalized)
+  if (Number.isNaN(date.getTime())) return '-'
   return new Intl.DateTimeFormat('id-ID', {
+    timeZone: 'Asia/Jakarta',
     day: 'numeric',
     month: 'short',
     year: 'numeric',
@@ -28,12 +34,18 @@ export function formatTanggal(dateStr: string): string {
 }
 
 /**
- * Format datetime ke format pendek
+ * Format datetime ke format pendek (zona waktu Asia/Jakarta)
  * @example formatDatetime("2026-09-19T10:30:00") → "19 Sep 2026, 10:30"
  */
-export function formatDatetime(dateStr: string): string {
-  const date = new Date(dateStr)
+export function formatDatetime(dateStr: string | Date | null | undefined): string {
+  if (!dateStr) return '-'
+  const raw = dateStr instanceof Date ? dateStr.toISOString() : String(dateStr).trim()
+  if (!raw) return '-'
+  const normalized = /^\d{4}-\d{2}-\d{2}$/.test(raw) ? `${raw}T12:00:00+07:00` : raw
+  const date = new Date(normalized)
+  if (Number.isNaN(date.getTime())) return '-'
   return new Intl.DateTimeFormat('id-ID', {
+    timeZone: 'Asia/Jakarta',
     day: 'numeric',
     month: 'short',
     year: 'numeric',
@@ -71,11 +83,10 @@ export function getTodayISO(): string {
 }
 
 /**
- * Get current month as YYYY-MM
+ * Get current month as YYYY-MM (zona waktu Asia/Jakarta — WIB)
  */
 export function getCurrentPeriode(): string {
-  const now = new Date()
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
+  return toDateStringInTimeZone(new Date()).slice(0, 7)
 }
 
 /**
@@ -262,14 +273,85 @@ export function hitungStatusBayar(
  * - ''          jika belum ada pembayaran sama sekali
  */
 export function getVerificationStatus(
-  payments: Array<{ status_verifikasi?: string | null }>,
+  payments: Array<{ status_verifikasi?: string | null; jenis_pembayaran?: string | null }>,
 ): 'VERIFIED' | 'PENDING' | '' {
   const relevant = (payments || []).filter(
-    (k) => k.status_verifikasi && String(k.status_verifikasi).toUpperCase() !== 'BATAL',
+    (k) =>
+      k.status_verifikasi &&
+      String(k.status_verifikasi).toUpperCase() !== 'BATAL' &&
+      k.jenis_pembayaran !== 'DEPOSIT',
   )
   if (relevant.length === 0) return ''
   const allVerified = relevant.every(
     (k) => String(k.status_verifikasi).toUpperCase() === 'VERIFIED',
   )
   return allVerified ? 'VERIFIED' : 'PENDING'
+}
+
+/**
+ * Apakah entri kas masuk merupakan uang masuk riil (bukan pemakaian saldo deposit)
+ */
+export function isRealCashInflow(k: { status_verifikasi?: string | null; metode?: string | null }): boolean {
+  return Boolean(
+    k &&
+      String(k.status_verifikasi || '').toUpperCase() === 'VERIFIED' &&
+      k.metode !== 'SALDO_DEPOSIT',
+  )
+}
+
+/**
+ * Apakah entri kas masuk dihitung sebagai pembayaran tagihan order (mengecualikan BATAL, DEPOSIT, NON_ORDER)
+ */
+export function isOrderPaymentRow(k: {
+  status_verifikasi?: string | null
+  jenis_pembayaran?: string | null
+}): boolean {
+  return Boolean(
+    k &&
+      String(k.status_verifikasi || '').toUpperCase() !== 'BATAL' &&
+      k.jenis_pembayaran !== 'DEPOSIT' &&
+      k.jenis_pembayaran !== 'NON_ORDER',
+  )
+}
+
+/**
+ * Ubah file_id Google Drive / URL / Data URL menjadi URL yang dapat dibuka.
+ */
+export function resolveProofUrl(fileOrLink?: string | null): string {
+  const val = String(fileOrLink || '').trim()
+  if (!val) return ''
+  if (val.startsWith('http://') || val.startsWith('https://') || val.startsWith('data:image/')) {
+    return val
+  }
+  return `https://drive.google.com/file/d/${val}/view`
+}
+
+/**
+ * Buka lampiran bukti/nota secara aman (mendukung URL HTTP, Google Drive ID, maupun Data URL base64).
+ */
+export function openProofFile(fileOrLink?: string | null): void {
+  const resolved = resolveProofUrl(fileOrLink)
+  if (!resolved || typeof window === 'undefined') return
+
+  if (resolved.startsWith('data:image/')) {
+    try {
+      const [header, base64Data] = resolved.split(',')
+      const mimeMatch = header.match(/data:([^;]+)/)
+      const mime = mimeMatch ? mimeMatch[1] : 'image/jpeg'
+      const binary = atob(base64Data || '')
+      const bytes = new Uint8Array(binary.length)
+      for (let i = 0; i < binary.length; i++) {
+        bytes[i] = binary.charCodeAt(i)
+      }
+      const blob = new Blob([bytes], { type: mime })
+      const blobUrl = URL.createObjectURL(blob)
+      window.open(blobUrl, '_blank', 'noopener')
+      setTimeout(() => URL.revokeObjectURL(blobUrl), 60_000)
+      return
+    } catch {
+      // Fallback if atob fails
+    }
+  }
+
+  window.open(resolved, '_blank', 'noopener')
 }

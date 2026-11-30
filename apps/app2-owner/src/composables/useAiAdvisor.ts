@@ -1,4 +1,4 @@
-import { formatRupiah } from '@shared/utils/formatters'
+import { formatRupiah, isRealCashInflow, isOrderPaymentRow } from '@shared/utils/formatters'
 import type { useFinanceStore } from '../stores/finance'
 
 export const ollamaModels = [
@@ -239,7 +239,7 @@ export function buildLiveSystemPrompt(financeStore: ReturnType<typeof useFinance
 
   const kmNonBatal = kasMasuk.filter((k) => (k as any).status_verifikasi !== 'BATAL')
   const totalMasukVerified = kmNonBatal
-    .filter((k) => (k as any).status_verifikasi === 'VERIFIED')
+    .filter((k) => isRealCashInflow(k))
     .reduce((sum, k) => sum + (Number(k.nominal) || 0), 0)
   const totalMasukPending = kmNonBatal
     .filter((k) => (k as any).status_verifikasi === 'PENDING')
@@ -257,7 +257,10 @@ export function buildLiveSystemPrompt(financeStore: ReturnType<typeof useFinance
     .reduce((sum, k) => sum + (Number(k.nominal) || 0), 0)
 
   const labaBersihKas = totalMasukVerified - totalKeluar
-  const totalPiutang = Math.max(0, totalOmzet - totalMasukVerified)
+  const totalPaidForOrders = kmNonBatal
+    .filter((k) => k.id_order && isOrderPaymentRow(k))
+    .reduce((sum, k) => sum + (Number(k.nominal) || 0), 0)
+  const totalPiutang = Math.max(0, totalOmzet - totalPaidForOrders)
   const marginLaba = totalMasukVerified > 0 ? ((labaBersihKas / totalMasukVerified) * 100).toFixed(1) : '0'
 
   // Top Publishers
@@ -271,7 +274,7 @@ export function buildLiveSystemPrompt(financeStore: ReturnType<typeof useFinance
 
   for (const k of kmNonBatal) {
     const pub = k.nama_penerbit || 'Tanpa Penerbit'
-    if (publisherMap[pub] && (k as any).status_verifikasi === 'VERIFIED') {
+    if (publisherMap[pub] && isOrderPaymentRow(k)) {
       publisherMap[pub].paid += Number(k.nominal) || 0
     }
   }

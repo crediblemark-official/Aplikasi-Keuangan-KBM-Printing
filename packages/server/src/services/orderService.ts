@@ -1,5 +1,6 @@
 import { sql } from '../db'
 import { generateId } from './idGenerator'
+import { formatPgDate, getWibDateISO, getWibPeriodYYYYMM, safeJsonArray } from '../utils/safe'
 
 function formatKertasLabel(k: string | undefined | null): string {
   if (!k) return '-'
@@ -78,15 +79,7 @@ export async function handleGetOrders(params: Record<string, string> = {}) {
 
   const rows = await query
   const data = rows.map((o: any) => {
-    let rincian: any[] = []
-    if (Array.isArray(o.penanganan_rincian)) {
-      rincian = o.penanganan_rincian
-    } else if (typeof o.penanganan_rincian === 'string') {
-      try {
-        const parsed = JSON.parse(o.penanganan_rincian)
-        if (Array.isArray(parsed)) rincian = parsed
-      } catch {}
-    }
+    let rincian: any[] = safeJsonArray(o.penanganan_rincian)
     if (rincian.length === 0 && (Number(o.biaya_penanganan) > 0 || o.penanganan_nama)) {
       rincian = [{
         nama: o.penanganan_nama || 'Penanganan',
@@ -109,8 +102,8 @@ export async function handleGetOrders(params: Record<string, string> = {}) {
       biaya_penanganan: Number(o.biaya_penanganan) || 0,
       penanganan_rincian: rincian,
       total_harga: Number(o.total_harga) || 0,
-      tanggal: typeof o.tanggal === 'string' ? o.tanggal.substring(0, 10) : new Date(o.tanggal).toISOString().substring(0, 10),
-      finishing: Array.isArray(o.finishing) ? o.finishing : (typeof o.finishing === 'string' ? JSON.parse(o.finishing || '[]') : []),
+      tanggal: formatPgDate(o.tanggal),
+      finishing: safeJsonArray(o.finishing),
     }
   })
 
@@ -121,7 +114,7 @@ export async function handleCreateOrder(body: any) {
   const order = body.order || body
   const tanggal = (order.tanggal && String(order.tanggal).trim())
     ? String(order.tanggal).trim().substring(0, 10)
-    : new Date().toISOString().substring(0, 10)
+    : getWibDateISO()
 
   const combinedJudulPenulis = order.judul_penulis || (order.nama_penulis ? `${order.judul_buku} / ${order.nama_penulis}` : order.judul_buku || '')
   const finishingJson = JSON.stringify(Array.isArray(order.finishing) ? order.finishing : [])
@@ -229,7 +222,7 @@ export async function handleCreateOrder(body: any) {
     `
 
     const parts = id_order.split('-')
-    const yyyymm = parts[1] || `${new Date().getFullYear()}${String(new Date().getMonth() + 1).padStart(2, '0')}`
+    const yyyymm = parts[1] || getWibPeriodYYYYMM()
     const seq = parts[2] || '001'
     const nomor_invoice = `INV-${yyyymm}-${seq}`
 
@@ -252,7 +245,7 @@ export async function handleGetOrderLogs(params: Record<string, string> = {}) {
 
   const data = rows.map((r: any) => ({
     ...r,
-    changes: Array.isArray(r.changes) ? r.changes : (typeof r.changes === 'string' ? JSON.parse(r.changes || '[]') : []),
+    changes: safeJsonArray(r.changes),
     created_at: typeof r.created_at === 'string' ? r.created_at : new Date(r.created_at).toISOString(),
   }))
 
@@ -272,8 +265,28 @@ export async function handleUpdateOrder(body: any) {
     }
     const oldOrder = existingRows[0]
 
-    const combinedJudulPenulis = order.judul_penulis || (order.nama_penulis ? `${order.judul_buku} / ${order.nama_penulis}` : order.judul_buku || '')
-    const finishingJson = JSON.stringify(Array.isArray(order.finishing) ? order.finishing : [])
+    const combinedJudulPenulis =
+      order.judul_penulis !== undefined && order.judul_penulis !== null
+        ? String(order.judul_penulis)
+        : order.judul_buku !== undefined && order.judul_buku !== null
+          ? (order.nama_penulis ? `${order.judul_buku} / ${order.nama_penulis}` : String(order.judul_buku))
+          : (oldOrder.judul_penulis || '')
+
+    let judulBukuPatch = order.judul_buku ?? null
+    let namaPenulisPatch = order.nama_penulis ?? null
+    if (order.judul_penulis !== undefined && order.judul_buku === undefined) {
+      const jpParts = String(order.judul_penulis).split(' / ')
+      judulBukuPatch = jpParts[0]?.trim() || null
+      if (order.nama_penulis === undefined && jpParts.length > 1) {
+        namaPenulisPatch = jpParts.slice(1).join(' / ').trim() || null
+      }
+    }
+
+    const hasFinishingField = order.finishing !== undefined && order.finishing !== null
+    const nextFinishingArr = hasFinishingField
+      ? (Array.isArray(order.finishing) ? order.finishing : safeJsonArray(order.finishing))
+      : null
+    const finishingJson: string | null = nextFinishingArr !== null ? JSON.stringify(nextFinishingArr) : null
 
     let penangananRincianJson: string | null = null
     let penangananNama = order.penanganan_nama !== undefined ? order.penanganan_nama : null
@@ -301,8 +314,8 @@ export async function handleUpdateOrder(body: any) {
       UPDATE orders SET
         nama_penerbit = COALESCE(${order.nama_penerbit ?? null}, nama_penerbit),
         judul_penulis = ${combinedJudulPenulis},
-        judul_buku = COALESCE(${order.judul_buku ?? null}, judul_buku),
-        nama_penulis = COALESCE(${order.nama_penulis ?? null}, nama_penulis),
+        judul_buku = COALESCE(${judulBukuPatch}, judul_buku),
+        nama_penulis = COALESCE(${namaPenulisPatch}, nama_penulis),
         jml_pcs = COALESCE(${order.jml_pcs !== undefined && order.jml_pcs !== null ? Number(order.jml_pcs) : null}, jml_pcs),
         ukuran = COALESCE(${order.ukuran ?? null}, ukuran),
         ukuran_custom = COALESCE(${order.ukuran_custom ?? null}, ukuran_custom),
@@ -311,7 +324,7 @@ export async function handleUpdateOrder(body: any) {
         kertas_fc = COALESCE(${order.kertas_fc ?? null}, kertas_fc),
         cetak_bw = COALESCE(${order.cetak_bw !== undefined && order.cetak_bw !== null ? Number(order.cetak_bw) : null}, cetak_bw),
         cetak_fc = COALESCE(${order.cetak_fc !== undefined && order.cetak_fc !== null ? Number(order.cetak_fc) : null}, cetak_fc),
-        finishing = ${finishingJson}::jsonb,
+        finishing = COALESCE(${finishingJson}::jsonb, finishing),
         packing_dus_tipe = COALESCE(${order.packing_dus_tipe ?? null}, packing_dus_tipe),
         packing_dus_qty = COALESCE(${order.packing_dus_qty !== undefined && order.packing_dus_qty !== null ? Number(order.packing_dus_qty) : null}, packing_dus_qty),
         biaya_packing = COALESCE(${order.biaya_packing !== undefined && order.biaya_packing !== null ? Number(order.biaya_packing) : null}, biaya_packing),
@@ -429,16 +442,15 @@ export async function handleUpdateOrder(body: any) {
     }
 
     // Finishing
-    const oldFinishingArr = Array.isArray(oldOrder.finishing) ? oldOrder.finishing : (typeof oldOrder.finishing === 'string' ? JSON.parse(oldOrder.finishing || '[]') : [])
-    const newFinishingArr = Array.isArray(order.finishing) ? order.finishing : []
+    const oldFinishingArr = safeJsonArray(oldOrder.finishing)
     const oldFinishingStr = [...oldFinishingArr].sort().join(', ')
-    const newFinishingStr = [...newFinishingArr].sort().join(', ')
-    if (order.finishing !== undefined && oldFinishingStr !== newFinishingStr) {
+    const newFinishingStr = nextFinishingArr ? [...nextFinishingArr].sort().join(', ') : oldFinishingStr
+    if (hasFinishingField && nextFinishingArr && oldFinishingStr !== newFinishingStr) {
       changes.push({
         field: 'finishing',
         field_label: 'Finishing Jilid & Cover',
         old_val: formatFinishingLabel(oldFinishingArr),
-        new_val: formatFinishingLabel(newFinishingArr),
+        new_val: formatFinishingLabel(nextFinishingArr),
       })
     }
 
@@ -522,7 +534,10 @@ export async function handleUpdateOrderStatus(body: any) {
 
   return await sql.begin(async (tx) => {
     const existing = await tx`SELECT status_order FROM orders WHERE id_order = ${id_order} LIMIT 1;`
-    const oldStatus = existing[0]?.status_order || 'PROSES'
+    if (existing.length === 0) {
+      return { success: false, error: `Order ${id_order} tidak ditemukan` }
+    }
+    const oldStatus = existing[0].status_order || 'PROSES'
 
     await tx`UPDATE orders SET status_order = ${status}, updated_at = NOW() WHERE id_order = ${id_order};`
 
@@ -582,7 +597,10 @@ export async function handleDeleteOrder(body: any) {
         await tx`DELETE FROM kas_keluar WHERE kategori = 'REFUND' AND rincian LIKE ${`%${id_order}%`};`
 
         // 4. Hapus data order secara permanen (order_logs otomatis terhapus via CASCADE)
-        await tx`DELETE FROM orders WHERE id_order = ${id_order};`
+        const deleted = await tx`DELETE FROM orders WHERE id_order = ${id_order} RETURNING id_order;`
+        if (deleted.length === 0) {
+          return { success: false, error: `Order ${id_order} tidak ditemukan` }
+        }
         return { success: true, data: { id_order, permanent: true } }
       })
     } catch (err: any) {
@@ -592,16 +610,23 @@ export async function handleDeleteOrder(body: any) {
   } else {
     try {
       return await sql.begin(async (tx) => {
+        const existing = await tx`SELECT status_order FROM orders WHERE id_order = ${id_order} LIMIT 1;`
+        if (existing.length === 0) {
+          return { success: false, error: `Order ${id_order} tidak ditemukan` }
+        }
+        const oldStatus = existing[0].status_order || 'PROSES'
         await tx`UPDATE orders SET status_order = 'BATAL', updated_at = NOW() WHERE id_order = ${id_order};`
-        await tx`
-          INSERT INTO order_logs (id_order, action, actor, keterangan, changes)
-          VALUES (${id_order}, 'CANCEL', ${actor}, 'Pesanan dibatalkan', ${JSON.stringify([{
-            field: 'status_order',
-            field_label: 'Status Order',
-            old_val: 'PROSES',
-            new_val: 'BATAL',
-          }])}::jsonb);
-        `
+        if (oldStatus !== 'BATAL') {
+          await tx`
+            INSERT INTO order_logs (id_order, action, actor, keterangan, changes)
+            VALUES (${id_order}, 'CANCEL', ${actor}, 'Pesanan dibatalkan', ${JSON.stringify([{
+              field: 'status_order',
+              field_label: 'Status Order',
+              old_val: oldStatus,
+              new_val: 'BATAL',
+            }])}::jsonb);
+          `
+        }
         return { success: true, data: { id_order, permanent: false } }
       })
     } catch (err: any) {

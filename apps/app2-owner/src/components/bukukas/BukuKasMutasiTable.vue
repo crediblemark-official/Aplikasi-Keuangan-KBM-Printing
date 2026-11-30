@@ -99,15 +99,14 @@
               {{ row.tipe === 'KELUAR' ? formatRupiah(row.nominal) : '-' }}
             </td>
             <td class="text-center whitespace-nowrap">
-              <a
+              <button
                 v-if="row.fileId"
-                :href="getDriveFileUrl(row.fileId)"
-                target="_blank"
-                rel="noopener"
+                type="button"
+                @click="openProofFile(row.fileId)"
                 class="text-blue-600 hover:text-blue-800 text-xs font-semibold underline inline-flex items-center gap-1 cursor-pointer"
               >
                 <span>Lihat</span>
-              </a>
+              </button>
               <span v-else class="text-slate-400 text-[11px] italic">-</span>
             </td>
             <td class="text-center whitespace-nowrap">
@@ -174,7 +173,7 @@
 import TableScrollWrapper from '@shared/components/TableScrollWrapper.vue'
 import TableStateRow from '@shared/components/TableStateRow.vue'
 import SearchInput from '@shared/components/SearchInput.vue'
-import { formatTanggal, formatMetode, formatRupiah } from '@shared/utils/formatters'
+import { formatTanggal, formatMetode, formatRupiah, openProofFile } from '@shared/utils/formatters'
 import type { MutasiRow } from '../../composables/useBukuKasData'
 
 defineProps<{
@@ -196,9 +195,4 @@ defineEmits<{
   (e: 'load-more'): void
   (e: 'show-all'): void
 }>()
-
-function getDriveFileUrl(fileId: string): string {
-  if (fileId.startsWith('http')) return fileId
-  return `https://drive.google.com/file/d/${fileId}/view`
-}
 </script>

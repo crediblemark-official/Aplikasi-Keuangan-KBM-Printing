@@ -24,6 +24,7 @@ import {
   handleCreateKasKeluar,
   handleUpdateKasKeluar,
   handleDeleteKasKeluar,
+  handleProcessOrderRefund,
 } from './services/kasService'
 
 import {
@@ -184,6 +185,8 @@ async function dispatchAction(action: string, params: any, body: any, env?: any)
       return handleUpdateKasKeluar(body)
     case 'deleteKasKeluar':
       return handleDeleteKasKeluar(body)
+    case 'processOrderRefund':
+      return handleProcessOrderRefund(body)
     case 'getClients':
       return handleGetClients()
     case 'getCompanySettings':

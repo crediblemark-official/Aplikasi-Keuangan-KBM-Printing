@@ -266,7 +266,7 @@ import ImageUploader from '@shared/components/ImageUploader.vue'
 import CurrencyInput from '@shared/components/CurrencyInput.vue'
 import { api } from '@shared/api/gasClient'
 import { useAuthStore } from '../stores/auth'
-import { formatRupiah, formatTanggal, getTodayISO } from '@shared/utils/formatters'
+import { formatRupiah, formatTanggal, getTodayISO, isOrderPaymentRow } from '@shared/utils/formatters'
 import type { Order, KasMasuk } from '@shared/types'
 
 interface PaymentFormData {
@@ -343,7 +343,7 @@ const availableOrders = computed(() => {
     .filter((order) => order.status_order !== 'BATAL')
     .map((order) => {
       const orderPayments = props.kasMasukList.filter(
-        (k) => k.id_order === order.id_order && (k as any).status_verifikasi !== 'BATAL'
+        (k) => k.id_order === order.id_order && isOrderPaymentRow(k)
       )
       const paid = orderPayments.reduce((s, k) => s + k.nominal, 0)
       const sisa = Math.max(0, order.total_harga - paid)
@@ -361,7 +361,7 @@ const selectedOrder = computed(() => {
 const selectedOrderTotalBayar = computed(() => {
   if (!selectedOrder.value) return 0
   const orderPayments = props.kasMasukList.filter(
-    (k) => k.id_order === selectedOrder.value!.id_order && (k as any).status_verifikasi !== 'BATAL'
+    (k) => k.id_order === selectedOrder.value!.id_order && isOrderPaymentRow(k)
   )
   return orderPayments.reduce((s, k) => s + k.nominal, 0)
 })
@@ -369,7 +369,7 @@ const selectedOrderTotalBayar = computed(() => {
 const selectedOrderSisa = computed(() => {
   if (!selectedOrder.value) return 0
   const orderPayments = props.kasMasukList.filter(
-    (k) => k.id_order === selectedOrder.value!.id_order && (k as any).status_verifikasi !== 'BATAL'
+    (k) => k.id_order === selectedOrder.value!.id_order && isOrderPaymentRow(k)
   )
   const paid = orderPayments.reduce((s, k) => s + k.nominal, 0)
   return Math.max(0, selectedOrder.value.total_harga - paid)
@@ -380,7 +380,7 @@ const existingPelunasanPayments = computed(() => {
   return props.kasMasukList.filter(
     (k) => k.id_order === selectedOrder.value!.id_order &&
            k.jenis_pembayaran === 'PELUNASAN' &&
-           (k as any).status_verifikasi !== 'BATAL'
+           isOrderPaymentRow(k)
   )
 })
 
@@ -389,7 +389,7 @@ const existingDpPayments = computed(() => {
   return props.kasMasukList.filter(
     (k) => k.id_order === selectedOrder.value!.id_order &&
            k.jenis_pembayaran === 'DP' &&
-           (k as any).status_verifikasi !== 'BATAL'
+           isOrderPaymentRow(k)
   )
 })
 

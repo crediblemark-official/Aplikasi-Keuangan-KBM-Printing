@@ -3,7 +3,7 @@ import { useOrderStore } from '../stores/orders'
 import { useCompanyStore } from '@shared/stores/companyStore'
 import { api } from '@shared/api/gasClient'
 import type { KasMasuk, Order } from '@shared/types'
-import { formatRupiah, formatFinishing, formatKertasOrder } from '@shared/utils/formatters'
+import { formatRupiah, formatFinishing, formatKertasOrder, getCurrentPeriode, isOrderPaymentRow } from '@shared/utils/formatters'
 import { calculateOrderPriceDetailed } from '@shared/utils/pricelist'
 
 export interface InvoiceItem {
@@ -28,15 +28,15 @@ export function useInvoiceData(orderId: import('vue').Ref<string>) {
   const isSendingWA = ref(false)
 
   const nomorInvoice = computed(() => {
-    const now = new Date()
-    const yyyymm = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}`
-    const seq = orderId.value ? (orderId.value.split('-')[2] ?? '001') : '001'
+    const parts = orderId.value ? orderId.value.split('-') : []
+    const yyyymm = parts[1] || getCurrentPeriode().replace('-', '')
+    const seq = parts[2] ?? '001'
     return `INV-${yyyymm}-${seq}`
   })
 
   const totalMasuk = computed(() =>
     kasMasukList.value
-      .filter((k) => (k as any).status_verifikasi !== 'BATAL')
+      .filter((k) => isOrderPaymentRow(k))
       .reduce((s, k) => s + k.nominal, 0)
   )
 
@@ -235,7 +235,7 @@ export function useInvoiceData(orderId: import('vue').Ref<string>) {
         await orderStore.ensureOrderLoaded(orderId.value)
       }
 
-      const localPayments = orderStore.kasMasukList.filter((k) => k.id_order === orderId.value)
+      const localPayments = orderStore.kasMasukList.filter((k) => k.id_order === orderId.value && isOrderPaymentRow(k))
       if (localPayments.length > 0) {
         kasMasukList.value = localPayments
         isLoading.value = false

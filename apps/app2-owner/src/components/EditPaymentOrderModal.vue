@@ -141,7 +141,7 @@ import { ref, computed, watch } from 'vue'
 import BaseModal from '@shared/components/BaseModal.vue'
 import ConfirmModal from '@shared/components/ConfirmModal.vue'
 import { api } from '@shared/api/gasClient'
-import { formatRupiah, getTodayISO } from '@shared/utils/formatters'
+import { formatRupiah, getTodayISO, isOrderPaymentRow } from '@shared/utils/formatters'
 import type { KasMasuk, Order } from '@shared/types'
 
 export interface OrderTxRow {
@@ -220,7 +220,7 @@ const editPaymentFormMaxAllowed = computed(() => {
   const otherPayments = props.kasMasukList.filter(
     (k) => k.id_order === editPaymentForm.value.id_order &&
            k.id_kas_masuk !== editPaymentForm.value.id_kas_masuk &&
-           (k as any).status_verifikasi !== 'BATAL'
+           isOrderPaymentRow(k)
   )
   const otherTotal = otherPayments.reduce((s, k) => s + k.nominal, 0)
   return Math.max(0, editPaymentForm.value.total_harga - otherTotal)
