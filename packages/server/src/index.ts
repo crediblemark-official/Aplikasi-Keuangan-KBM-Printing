@@ -61,7 +61,14 @@ function isPoolHandshakeError(err: any): boolean {
   return /EMAXPOOLSREACHED|max pools count reached|max client connections|MaxClientsInSessionMode|CONNECT_TIMEOUT|ECONNREFUSED|ENOTFOUND|EAI_AGAIN/i.test(msg)
 }
 
-function createWorkerDb(dbUrl: string): postgres.Sql {
+function createWorkerDb(dbUrl: string, isHyperdrive = false): postgres.Sql {
+  if (isHyperdrive) {
+    return postgres(dbUrl, {
+      max: 5,            // Direkomendasikan Cloudflare untuk Hyperdrive
+      fetch_types: false,
+      // prepare: true (default) wajib aktif agar transaction pooling Hyperdrive berjalan stabil
+    })
+  }
   return postgres(dbUrl, {
     prepare: false,    // Wajib false untuk PgBouncer / Supavisor transaction pooler
     max: 1,            // Tepat 1 koneksi per-request agar tidak membebani limit pool Supavisor
@@ -72,28 +79,35 @@ function createWorkerDb(dbUrl: string): postgres.Sql {
   } as postgres.Options<{}>)
 }
 
-// Isolasi koneksi database per-request + auto-failover (Direct 65437 -> Session 6433 -> Transaction 6432)
+// Isolasi koneksi database per-request + dukungan Cloudflare Hyperdrive + auto-failover
 async function runWithDbRetry<T>(c: any, fn: () => Promise<T>): Promise<T> {
   if (bunSql) {
     return await fn()
   }
 
   const env = (c.env as any) || {}
-  const urls = parseDbUrls(env.DATABASE_URL || DATABASE_URL, env.DATABASE_URL_FALLBACK || DATABASE_URL_FALLBACK)
-  if (!urls.length) {
-    throw new Error('DATABASE_URL belum dikonfigurasi pada environment Worker.')
+  const hyperdriveUrl = env.HYPERDRIVE?.connectionString as string | undefined
+  const fallbackUrls = parseDbUrls(env.DATABASE_URL || DATABASE_URL, env.DATABASE_URL_FALLBACK || DATABASE_URL_FALLBACK)
+
+  const targets: Array<{ url: string; isHyperdrive: boolean }> = [
+    ...(hyperdriveUrl ? [{ url: hyperdriveUrl, isHyperdrive: true }] : []),
+    ...fallbackUrls.map((url) => ({ url, isHyperdrive: false })),
+  ]
+
+  if (!targets.length) {
+    throw new Error('HYPERDRIVE ataupun DATABASE_URL belum dikonfigurasi pada environment Worker.')
   }
 
-  // Rencana percobaan: setiap URL dicoba berurutan, lalu retry 1x ke primary setelah jeda singkat jika semua sempat gagal handshake
-  const candidates = urls.length > 1 ? [...urls, urls[0]] : [urls[0], urls[0], urls[0]]
+  // Rencana percobaan: coba berurutan, lalu retry 1x ke target utama jika semua gagal handshake
+  const candidates = targets.length > 1 ? [...targets, targets[0]] : [targets[0], targets[0], targets[0]]
   let lastErr: any
 
   for (let i = 0; i < candidates.length; i++) {
-    const dbUrl = candidates[i]
+    const { url: dbUrl, isHyperdrive } = candidates[i]
     let db: postgres.Sql | null = null
     const getDb = () => {
       if (!db) {
-        db = createWorkerDb(dbUrl)
+        db = createWorkerDb(dbUrl, isHyperdrive)
       }
       return db
     }
@@ -104,11 +118,13 @@ async function runWithDbRetry<T>(c: any, fn: () => Promise<T>): Promise<T> {
       lastErr = err
       const canFailover = i < candidates.length - 1 && isPoolHandshakeError(err)
       if (canFailover) {
-        let endpointTag = `candidate-${i + 1}`
-        try { endpointTag = new URL(dbUrl).port || 'default' } catch {}
-        const isLastWait = i === urls.length - 1
+        let endpointTag = isHyperdrive ? 'hyperdrive' : `candidate-${i + 1}`
+        if (!isHyperdrive) {
+          try { endpointTag = new URL(dbUrl).port || 'default' } catch {}
+        }
+        const isLastWait = i === targets.length - 1
         const delay = (isLastWait ? 450 : 120) + Math.floor(Math.random() * 120)
-        console.warn(`[DB Failover port:${endpointTag} -> next] ${err?.message || err} (wait ${delay}ms)`)
+        console.warn(`[DB Failover ${endpointTag} -> next] ${err?.message || err} (wait ${delay}ms)`)
         await new Promise((r) => setTimeout(r, delay))
         continue
       }
